@@ -35,7 +35,11 @@ from PyQt6 import QtGui
 
 from beeref import constants
 from beeref.items import BeePixmapItem, BeeErrorItem
-from beeref.video import BeeVideoItem, is_playable_media
+from beeref.video import (
+    BeeVideoItem,
+    is_playable_media,
+    sync_scene_videos_to_board_dir,
+)
 from .errors import BeeFileIOError, IMG_LOADING_ERROR_MSG
 from .schema import SCHEMA, USER_VERSION, MIGRATIONS, APPLICATION_ID
 
@@ -228,14 +232,20 @@ class SQLiteIO:
                 data['item'] = item
             elif data['type'] == 'video':
                 raw_fn = data['data'].get('filename')
-                resolved_fn = raw_fn
-                if raw_fn and not os.path.isfile(raw_fn):
-                    candidate = os.path.join(
-                        os.path.dirname(os.path.abspath(self.filename)),
-                        os.path.basename(raw_fn),
-                    )
-                    if os.path.isfile(candidate):
-                        resolved_fn = candidate
+                video_base = data['data'].get('video_basename') or (
+                    os.path.basename(raw_fn) if raw_fn else None
+                )
+                board_dir = os.path.dirname(os.path.abspath(self.filename))
+                sibling_fn = (
+                    os.path.join(board_dir, video_base)
+                    if video_base else None
+                )
+                if sibling_fn and os.path.isfile(sibling_fn):
+                    resolved_fn = sibling_fn
+                elif raw_fn and os.path.isfile(raw_fn):
+                    resolved_fn = raw_fn
+                else:
+                    resolved_fn = sibling_fn or raw_fn
                 item = BeeVideoItem(QtGui.QImage(), filename=resolved_fn)
                 if row[9]:
                     item.pixmap_from_bytes(row[9])
@@ -278,6 +288,10 @@ class SQLiteIO:
                 self.write()
 
     def write_data(self):
+        # Copy any external/web-cached videos into the board's directory first
+        # so saved boards never lose their video files.
+        sync_scene_videos_to_board_dir(self.scene, self.filename)
+
         to_delete = {row[0] for row in self.fetchall('SELECT id from ITEMS')}
         # We don't want to touch existing items that are displayed as errors:
         keep = {item.original_save_id

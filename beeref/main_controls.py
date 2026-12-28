@@ -76,12 +76,13 @@ class MainControlsMixin:
     def dragEnterEvent(self, event):
         mimedata = event.mimeData()
         logger.debug(f'Drag enter event: {mimedata.formats()}')
-        if mimedata.hasUrls():
-            event.acceptProposedAction()
-        elif mimedata.hasImage():
+        if (mimedata.hasUrls()
+                or mimedata.hasImage()
+                or mimedata.hasHtml()
+                or mimedata.hasFormat('application/x-qt-windows-mime;value="FileContents"')):
             event.acceptProposedAction()
         else:
-            msg = 'Attempted drop not an image or image too big'
+            msg = 'Attempted drop not an image or video'
             logger.info(msg)
             widgets.BeeNotification(self.control_target, msg)
 
@@ -93,28 +94,36 @@ class MainControlsMixin:
         logger.debug(f'Handling file drop: {mimedata.formats()}')
         pos = QtCore.QPoint(round(event.position().x()),
                             round(event.position().y()))
-        if mimedata.hasUrls():
-            logger.debug(f'Found dropped urls: {mimedata.urls()}')
-            path = mimedata.urls()[0]
-            if (len(mimedata.urls()) == 1
-                    and path.isLocalFile()
-                    and fileio.is_board_file(path.toLocalFile())):
-                local_file = os.path.normpath(path.toLocalFile())
-                if (not self.control_target.scene.items()
-                        or self.control_target.get_confirmation_unsaved_changes(
-                            'There are unsaved changes. '
-                            'Are you sure you want to open a new board?')):
-                    self.control_target.open_from_file(local_file)
+        if (mimedata.hasUrls()
+                or mimedata.hasHtml()
+                or mimedata.hasFormat('application/x-qt-windows-mime;value="FileContents"')):
+            if mimedata.hasUrls():
+                logger.debug(f'Found dropped urls: {mimedata.urls()}')
+                path = mimedata.urls()[0]
+                if (len(mimedata.urls()) == 1
+                        and path.isLocalFile()
+                        and fileio.is_board_file(path.toLocalFile())):
+                    local_file = os.path.normpath(path.toLocalFile())
+                    if (not self.control_target.scene.items()
+                            or self.control_target.get_confirmation_unsaved_changes(
+                                'There are unsaved changes. '
+                                'Are you sure you want to open a new board?')):
+                        self.control_target.open_from_file(local_file)
+                    return
+
+            drop_sources = fileio.capture_mime_drop_bundle(mimedata)
+            if drop_sources:
+                self.control_target.do_insert_images(drop_sources, pos)
                 return
-            self.control_target.do_insert_images(mimedata.urls(), pos)
-        elif mimedata.hasImage():
+
+        if mimedata.hasImage():
             img = QtGui.QImage(mimedata.imageData())
             item = BeePixmapItem(img)
             pos = self.control_target.mapToScene(pos)
             self.control_target.undo_stack.push(
                 commands.InsertItems(self.control_target.scene, [item], pos))
         else:
-            logger.info('Drop not an image')
+            logger.info('Drop not an image or video')
 
     def mousePressEventMainControls(self, event):
         if self.movewin_active:

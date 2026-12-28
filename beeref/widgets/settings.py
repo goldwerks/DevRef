@@ -180,10 +180,62 @@ class AllocationLimitWidget(IntegerGroup):
 class ConfirmCloseUnsavedWidget(SingleCheckboxGroup):
     TITLE = 'Confirm when closing an unsaved file:'
     HELPTEXT = (
-        'When about to close an unsaved file, should BeeRef ask for '
-        'confirmation?')
+        f'When about to close an unsaved file, should {constants.APPNAME} ask '
+        'for confirmation?')
     LABEL = 'Confirm when closing'
     KEY = 'Save/confirm_close_unsaved'
+
+
+class VideoAutoplayWidget(SingleCheckboxGroup):
+    TITLE = 'Autoplay Videos:'
+    HELPTEXT = (
+        'Automatically start playback when videos or animated GIFs are '
+        'dropped, inserted, or opened. When unchecked, videos load paused '
+        'on their first frame until you press Play.')
+    LABEL = 'Autoplay videos on drop / open'
+    KEY = 'Videos/autoplay'
+
+
+class VideoMuteDefaultWidget(SingleCheckboxGroup):
+    TITLE = 'Default Audio:'
+    HELPTEXT = 'Start newly added videos muted so audio only plays when unmuted.'
+    LABEL = 'Mute videos by default'
+    KEY = 'Videos/mute_by_default'
+
+
+class VideoLoopDefaultWidget(SingleCheckboxGroup):
+    TITLE = 'Loop Playback:'
+    HELPTEXT = 'Loop videos continuously when they reach the end.'
+    LABEL = 'Loop videos by default'
+    KEY = 'Videos/loop_by_default'
+
+
+class VideoPauseOffscreenWidget(SingleCheckboxGroup):
+    TITLE = 'Offscreen Performance Saver:'
+    HELPTEXT = (
+        'Automatically suspend decoding for muted videos panned outside '
+        'the viewport or when the window is minimized.')
+    LABEL = 'Auto-pause offscreen & minimized videos'
+    KEY = 'Videos/pause_offscreen'
+
+
+class VideoMaxSimultaneousWidget(IntegerGroup):
+    TITLE = 'Max Simultaneous Playing Videos:'
+    HELPTEXT = (
+        'Maximum number of videos decoding concurrently (selected and '
+        'largest visible videos take priority).')
+    KEY = 'Videos/max_simultaneous'
+    MIN = 1
+    MAX = 32
+
+
+class VideoCopyToBoardFolderWidget(SingleCheckboxGroup):
+    TITLE = 'Save Videos With Board:'
+    HELPTEXT = (
+        'Copy video files into the same folder as your saved .devref / .pur '
+        'board file so video references are never lost.')
+    LABEL = 'Copy videos into board folder on save'
+    KEY = 'Videos/copy_to_board_folder'
 
 
 class SettingsDialog(QtWidgets.QDialog):
@@ -208,6 +260,18 @@ class SettingsDialog(QtWidgets.QDialog):
         items_layout.addWidget(ArrangeGapWidget(), 1, 0)
         items_layout.addWidget(ArrangeDefaultWidget(), 1, 1)
         tabs.addTab(items, '&Images && Items')
+
+        # Videos & Playback
+        videos = QtWidgets.QWidget()
+        videos_layout = QtWidgets.QGridLayout()
+        videos.setLayout(videos_layout)
+        videos_layout.addWidget(VideoAutoplayWidget(), 0, 0)
+        videos_layout.addWidget(VideoMuteDefaultWidget(), 0, 1)
+        videos_layout.addWidget(VideoLoopDefaultWidget(), 1, 0)
+        videos_layout.addWidget(VideoCopyToBoardFolderWidget(), 1, 1)
+        videos_layout.addWidget(VideoPauseOffscreenWidget(), 2, 0)
+        videos_layout.addWidget(VideoMaxSimultaneousWidget(), 2, 1)
+        tabs.addTab(videos, '&Videos')
 
         layout = QtWidgets.QVBoxLayout()
         self.setLayout(layout)

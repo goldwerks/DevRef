@@ -489,4 +489,16 @@ actions = ActionList([
         callback='on_action_video_speed_up',
         group='active_when_video',
     ),
+    Action(
+        id='video_play_all',
+        text='Play &All Videos in Scene',
+        callback='on_action_video_play_all',
+        group='active_when_items_in_scene',
+    ),
+    Action(
+        id='video_pause_all',
+        text='Pa&use All Videos in Scene',
+        callback='on_action_video_pause_all',
+        group='active_when_items_in_scene',
+    ),
 ])

@@ -20,7 +20,11 @@ from PyQt6 import QtCore, QtGui
 
 from beeref import commands
 from beeref.fileio.errors import BeeFileIOError
-from beeref.fileio.image import load_image
+from beeref.fileio.image import (
+    capture_mime_drop_bundle,
+    download_or_decode_web_item,
+    load_image,
+)
 from beeref.fileio.pur import is_pur_file, load_pur, save_pur
 from beeref.fileio.sql import SQLiteIO, is_bee_file
 from beeref.items import BeePixmapItem
@@ -38,6 +42,7 @@ __all__ = [
     'load_board',
     'save_board',
     'load_images',
+    'capture_mime_drop_bundle',
     'ThreadedIO',
     'BeeFileIOError',
 ]
@@ -88,8 +93,18 @@ def _extract_local_path(filename):
     return None
 
 
+def _is_web_source(entry):
+    if isinstance(entry, dict):
+        return True
+    if isinstance(entry, str) and entry.startswith(('http://', 'https://', 'data:')):
+        return True
+    if hasattr(entry, 'isLocalFile') and not entry.isLocalFile():
+        return True
+    return False
+
+
 def load_images(filenames, pos, scene, worker):
-    """Add images and/or videos (.mp4, .mov, .webm, .gif, etc.) to existing scene."""
+    """Add local or web-dragged images and videos (.mp4, .mov, .webm, .gif) to scene."""
 
     errors = []
     items = []
@@ -104,6 +119,25 @@ def load_images(filenames, pos, scene, worker):
             scene.add_item_later({'item': item, 'type': 'video'}, selected=True)
             items.append(item)
             worker.progress.emit(i)
+        elif _is_web_source(filename):
+            logger.info(f'Loading web-dropped media {filename}')
+            kind, payload, resolved = download_or_decode_web_item(filename)
+            worker.progress.emit(i)
+            if kind == 'playable':
+                poster = QtGui.QImage(payload) if is_animated_image_file(payload) else None
+                item = BeeVideoItem(poster, filename=payload)
+                item.set_pos_center(pos)
+                scene.add_item_later({'item': item, 'type': 'video'}, selected=True)
+                items.append(item)
+            else:
+                if payload.isNull():
+                    logger.info(f'Could not load web media {resolved}')
+                    errors.append(resolved)
+                    continue
+                item = BeePixmapItem(payload, resolved)
+                item.set_pos_center(pos)
+                scene.add_item_later({'item': item, 'type': 'pixmap'}, selected=True)
+                items.append(item)
         else:
             logger.info(f'Loading image from file {filename}')
             img, resolved = load_image(filename)

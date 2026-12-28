@@ -125,6 +125,9 @@ menu_structure = [
             'video_mute',
             'video_speed_down',
             'video_speed_up',
+            MENU_SEPARATOR,
+            'video_play_all',
+            'video_pause_all',
         ],
     },
     {

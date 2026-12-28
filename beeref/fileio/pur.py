@@ -47,7 +47,11 @@ import rpack
 from beeref.fileio.errors import BeeFileIOError
 from beeref.fileio.image import load_image
 from beeref.items import BeePixmapItem, BeeTextItem
-from beeref.video import BeeVideoItem, is_playable_media
+from beeref.video import (
+    BeeVideoItem,
+    is_playable_media,
+    sync_scene_videos_to_board_dir,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -679,11 +683,12 @@ def _load_pur_v2(filename, scene, worker=None):
 def _resolve_media_path(source, base_dir):
     if not source or source == 'BruteForceLoaded':
         return None
-    if os.path.isfile(source):
-        return os.path.normpath(source)
+    # Prefer co-located media file in the board's own directory first
     candidate = os.path.join(base_dir, os.path.basename(source))
     if os.path.isfile(candidate):
         return os.path.normpath(candidate)
+    if os.path.isfile(source):
+        return os.path.normpath(source)
     return None
 
 
@@ -695,6 +700,8 @@ def save_pur(filename, scene, create_new=False, worker=None):
     """Save the current DevRef scene to a PureRef-compatible .pur file."""
     logger.info(f'Saving PureRef file to {filename}...')
     try:
+        # Ensure any video files on the board are copied alongside the .pur file
+        sync_scene_videos_to_board_dir(scene, filename)
         items = list(scene.items_for_save())
         if worker:
             worker.begin_processing.emit(max(1, len(items)))

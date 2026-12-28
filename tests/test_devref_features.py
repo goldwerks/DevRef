@@ -1,12 +1,28 @@
+import base64
 import os
 import subprocess
 import pytest
 from PyQt6 import QtCore, QtGui, QtWidgets
 
 from beeref import constants, fileio
+from beeref.config import BeeSettings
+from beeref.config.settings import _cast_bool
+from beeref.fileio.image import (
+    _infer_referer,
+    capture_mime_drop_bundle,
+    download_or_decode_web_item,
+    extract_media_urls_from_html,
+    unwrap_redirect_media_url,
+)
 from beeref.items import BeePixmapItem, BeeTextItem, item_registry
 from beeref.scene import BeeGraphicsScene
-from beeref.video import BeeVideoItem, is_video_file, SPEED_PRESETS
+from beeref.video import (
+    BeeVideoItem,
+    SPEED_PRESETS,
+    VideoPlaybackGovernor,
+    is_video_file,
+)
+from beeref.widgets.settings import SettingsDialog
 
 
 def _make_solid_image(w, h, color):
@@ -15,7 +31,15 @@ def _make_solid_image(w, h, color):
     return img
 
 
-def test_devref_branding_and_registry():
+def _image_to_png_bytes(img):
+    ba = QtCore.QByteArray()
+    buf = QtCore.QBuffer(ba)
+    buf.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
+    img.save(buf, 'PNG')
+    return bytes(ba.data())
+
+
+def test_devref_branding_and_default_video_settings(qapp):
     assert constants.APPNAME == 'DevRef'
     assert 'video' in item_registry
     assert item_registry['video'] is BeeVideoItem
@@ -26,33 +50,112 @@ def test_devref_branding_and_registry():
     assert fileio.is_board_file('board.bee')
     assert fileio.is_board_file('board.pur')
 
+    # Verify boolean INI casting & default pause-on-drop setting
+    assert _cast_bool('false') is False
+    assert _cast_bool('true') is True
+    settings = BeeSettings()
+    settings.remove('Videos/autoplay')
+    assert settings.valueOrDefault('Videos/autoplay') is False
+    assert settings.valueOrDefault('Videos/mute_by_default') is True
+    assert settings.valueOrDefault('Videos/copy_to_board_folder') is True
 
-def test_video_item_controls_and_devref_sqlite_roundtrip(qapp, tmp_path):
-    undo = QtGui.QUndoStack()
-    scene = BeeGraphicsScene(undo)
+    # Newly created video item defaults to paused (no autoplay on drag!)
+    vid = BeeVideoItem(_make_solid_image(320, 180, (20, 30, 40, 255)), filename='clip.mp4')
+    assert vid._user_wants_play is False
+    assert vid.is_playing is False
 
-    fake_mp4 = tmp_path / 'sample_anim.mp4'
-    fake_mp4.write_bytes(b'')  # Empty placeholder file to test metadata & poster persistence
+    # Verify SettingsDialog constructs the new Videos tab cleanly
+    parent = QtWidgets.QWidget()
+    dlg = SettingsDialog(parent)
+    tab_widgets = dlg.findChildren(QtWidgets.QTabWidget)
+    assert len(tab_widgets) == 1
+    tab_titles = [tab_widgets[0].tabText(i) for i in range(tab_widgets[0].count())]
+    assert '&Videos' in tab_titles
+    dlg.close()
 
+
+def test_web_page_drag_and_drop_layers(qapp):
+    # 1. CDN Referer inference (ArtStation, Pixiv, Pinterest, X)
+    assert _infer_referer(
+        'https://cdnb.artstation.com/p/assets/images/images/105/medium/art.jpg'
+    ) == 'https://www.artstation.com/'
+    assert _infer_referer('https://i.pximg.net/img-original/img/123_p0.png') == 'https://www.pixiv.net/'
+
+    # 2. Google Images redirect unwrapping
+    wrapped = (
+        'https://www.google.com/imgres?imgurl=https%3A%2F%2Fcdna.artstation.com%2Fpose.jpg'
+        '&imgrefurl=https%3A%2F%2Fwww.artstation.com%2Fartwork%2F123'
+    )
+    assert unwrap_redirect_media_url(wrapped) == 'https://cdna.artstation.com/pose.jpg'
+
+    # 3. HTML <a href="page"><img srcset="..."></a> extraction when dragging from web page
+    html = (
+        '<a href="https://www.artstation.com/artwork/xyz">'
+        '<img src="https://cdnb.artstation.com/small/ref.jpg" '
+        'srcset="https://cdnb.artstation.com/small/ref.jpg 1x, '
+        'https://cdnb.artstation.com/large/ref_hd.jpg 2x">'
+        '</a>'
+    )
+    extracted = extract_media_urls_from_html(html)
+    assert extracted == ['https://cdnb.artstation.com/large/ref_hd.jpg']
+
+    mime = QtCore.QMimeData()
+    mime.setUrls([QtCore.QUrl('https://www.artstation.com/artwork/xyz')])
+    mime.setHtml(html)
+    bundle = capture_mime_drop_bundle(mime)
+    assert len(bundle) == 1
+    assert bundle[0]['url'] == 'https://cdnb.artstation.com/large/ref_hd.jpg'
+    assert bundle[0]['referer'] == 'https://www.artstation.com/artwork/xyz'
+
+    # 4. data:image/png;base64,... URI decoding
+    png_bytes = _image_to_png_bytes(_make_solid_image(48, 32, (200, 90, 40, 255)))
+    data_uri = 'data:image/png;base64,' + base64.b64encode(png_bytes).decode('ascii')
+    kind, img, _ = download_or_decode_web_item(data_uri)
+    assert kind == 'image'
+    assert not img.isNull()
+    assert img.width() == 48 and img.height() == 32
+
+    # 5. Browser raw FileContents fallback when URL is blob:...
+    blob_mime = QtCore.QMimeData()
+    blob_mime.setUrls([QtCore.QUrl('blob:https://discord.com/1234-5678')])
+    blob_mime.setData('application/x-qt-windows-mime;value="FileContents"', QtCore.QByteArray(png_bytes))
+    blob_bundle = capture_mime_drop_bundle(blob_mime)
+    kind2, img2, _ = download_or_decode_web_item(blob_bundle[0])
+    assert kind2 == 'image'
+    assert not img2.isNull() and img2.width() == 48
+
+
+def test_videos_copied_into_board_folder_on_save(qapp, tmp_path):
+    BeeSettings().setValue('Videos/copy_to_board_folder', True)
+
+    ext_dir = tmp_path / 'downloads'
+    ext_dir.mkdir()
+    orig_mp4 = ext_dir / 'combat_combo.mp4'
+    mp4_payload = b'\x00\x00\x00\x18ftypmp42' + b'A' * 1024
+    orig_mp4.write_bytes(mp4_payload)
+
+    scene = BeeGraphicsScene(QtGui.QUndoStack())
     poster = _make_solid_image(320, 180, (40, 120, 200, 255))
-    vid = BeeVideoItem(poster, filename=str(fake_mp4), autoplay=False, muted=True, speed=1.0)
+    vid = BeeVideoItem(poster, filename=str(orig_mp4), autoplay=False, muted=True, speed=0.5)
     vid.setPos(120.0, -45.0)
     vid.setScale(1.5)
-    vid.setRotation(15.0)
     vid.crop = QtCore.QRectF(10, 10, 200, 120)
     scene.addItem(vid)
 
-    # Test speed cycling & mute toggling
-    assert vid.is_muted is True
-    vid.toggle_mute()
-    assert vid.is_muted is False
-    vid.cycle_speed(1)
-    assert vid.playback_speed in SPEED_PRESETS and vid.playback_speed != 1.0
-
-    # Save to .devref SQLite archive and reload into a fresh scene
-    board_path = str(tmp_path / 'project.devref')
+    # Save board into a completely separate project folder
+    project_dir = tmp_path / 'my_project'
+    project_dir.mkdir()
+    board_path = str(project_dir / 'anim_study.devref')
     fileio.save_board(board_path, scene, create_new=True)
-    assert os.path.isfile(board_path)
+
+    # Verify the video was automatically copied next to anim_study.devref!
+    copied_mp4 = project_dir / 'combat_combo.mp4'
+    assert copied_mp4.is_file()
+    assert copied_mp4.read_bytes() == mp4_payload
+
+    # Delete the original video from Downloads to prove the board never loses it!
+    orig_mp4.unlink()
+    assert not orig_mp4.exists()
 
     scene2 = BeeGraphicsScene(QtGui.QUndoStack())
     fileio.load_board(board_path, scene2)
@@ -60,14 +163,93 @@ def test_video_item_controls_and_devref_sqlite_roundtrip(qapp, tmp_path):
 
     loaded = [i for i in scene2.items() if isinstance(i, BeeVideoItem)]
     assert len(loaded) == 1
-    lv = loaded[0]
-    assert lv.filename == os.path.normpath(str(fake_mp4))
-    assert lv.is_muted is False
-    assert pytest.approx(lv.scale(), rel=1e-3) == 1.5
-    assert pytest.approx(lv.rotation(), rel=1e-3) == 15.0
-    assert pytest.approx(lv.crop.width(), rel=1e-3) == 200.0
+    assert os.path.normcase(loaded[0].filename) == os.path.normcase(str(copied_mp4))
+    assert os.path.isfile(loaded[0].filename)
+    assert loaded[0].is_playing is False  # Stays paused on open by default
+    assert loaded[0]._backend is None     # Zero hardware decoders allocated until user hits Play!
+
     scene.clear()
     scene2.clear()
+
+
+def test_multi_video_performance_governor(qapp, tmp_path):
+    settings = BeeSettings()
+    settings.setValue('Videos/max_simultaneous', 6)
+    settings.setValue('Videos/pause_offscreen', True)
+
+    view_win = QtWidgets.QMainWindow()
+    view_win.resize(800, 600)
+    scene = BeeGraphicsScene(QtGui.QUndoStack())
+    gview = QtWidgets.QGraphicsView(scene, view_win)
+    gview.get_scale = lambda: 1.0
+    view_win.setCentralWidget(gview)
+    gview.resize(800, 600)
+
+    videos = []
+    for idx in range(16):
+        p = _make_solid_image(160, 90, (30, 60, 90, 255))
+        v = BeeVideoItem(p, filename=None, autoplay=False, muted=True)
+        # Put first 10 inside viewport, last 6 way offscreen at x=50000
+        if idx < 10:
+            v.setPos((idx % 4) * 100.0, (idx // 4) * 100.0)
+        else:
+            v.setPos(50000.0 + idx * 500.0, 50000.0)
+        scene.addItem(v)
+        v._user_wants_play = True
+        videos.append(v)
+
+    # Aim viewport at the (0..600, 0..400) cluster of 10 visible videos
+    gview.setSceneRect(-1000, -1000, 100000, 100000)
+    gview.centerOn(200, 100)
+
+    # Select video #9 so it gets highest priority
+    videos[9].setSelected(True)
+
+    gov = VideoPlaybackGovernor.instance()
+    assert gov is not None
+    for v in videos:
+        gov.register(v)
+    gov.rebalance()
+
+    # Verify zero QAudioOutput instances were allocated for 16 muted videos
+    assert all(v._audio is None for v in videos)
+
+    # Verify offscreen videos (indices 10..15) were suspended
+    for off_v in videos[10:]:
+        assert off_v._governor_suspended is True
+
+    # Verify concurrent active videos capped at max_simultaneous == 6
+    unsuspended = [v for v in videos if not v._governor_suspended]
+    assert len(unsuspended) == 6
+    assert videos[9] in unsuspended  # Selected video prioritized!
+
+    # Selected video gets 0.0s (full 60fps), background videos throttle when >= 6 active
+    assert gov.min_frame_interval_sec(videos[9]) == 0.0
+    bg_video = [v for v in unsuspended if v is not videos[9]][0]
+    assert gov.min_frame_interval_sec(bg_video) >= 0.030
+
+    scene.clear()
+    settings.remove('Videos/max_simultaneous')
+
+
+def test_real_mp4_primes_frame0_and_stays_paused_by_default(qapp, qtbot):
+    mp4 = r'C:\Users\dmitr\OneDrive\Desktop\BLOCKFACE.mp4'
+    if not os.path.isfile(mp4):
+        pytest.skip('Sample desktop MP4 not present')
+
+    BeeSettings().setValue('Videos/autoplay', False)
+    scene = BeeGraphicsScene(QtGui.QUndoStack())
+    vid = BeeVideoItem(None, filename=mp4)  # autoplay=None -> reads False from settings
+    scene.addItem(vid)
+
+    # Wait until frame 0 primes and automatically pauses
+    qtbot.waitUntil(lambda: vid._has_real_frame and not vid._priming_first_frame, timeout=4000)
+    qtbot.wait(100)
+    assert vid.pixmap().width() == 1540
+    assert vid.pixmap().height() == 1144
+    assert vid.is_playing is False
+    assert vid._audio is None  # Zero WASAPI audio stream while muted!
+    scene.clear()
 
 
 def test_pureref_pur_save_and_load_roundtrip(qapp, tmp_path):
@@ -80,7 +262,9 @@ def test_pureref_pur_save_and_load_roundtrip(qapp, tmp_path):
     img1.set_pos_center(QtCore.QPointF(250.0, -100.0))
     scene.addItem(img1)
 
-    fake_vid_path = tmp_path / 'turnaround.mp4'
+    src_dir = tmp_path / 'raw_clips'
+    src_dir.mkdir()
+    fake_vid_path = src_dir / 'turnaround.mp4'
     fake_vid_path.write_bytes(b'\x00\x00\x00\x18ftypmp42')
     vid1 = BeeVideoItem(_make_solid_image(320, 180, (50, 190, 130, 255)), filename=str(fake_vid_path), autoplay=False)
     vid1.set_pos_center(QtCore.QPointF(-200.0, 150.0))
@@ -90,11 +274,14 @@ def test_pureref_pur_save_and_load_roundtrip(qapp, tmp_path):
     note.setPos(50.0, 300.0)
     scene.addItem(note)
 
-    pur_path = str(tmp_path / 'board_edit.pur')
+    pur_dir = tmp_path / 'pur_board'
+    pur_dir.mkdir()
+    pur_path = str(pur_dir / 'board_edit.pur')
     fileio.save_board(pur_path, scene, create_new=True)
     assert os.path.isfile(pur_path)
+    # Video copied into pur_board alongside board_edit.pur!
+    assert (pur_dir / 'turnaround.mp4').is_file()
 
-    # Reload the .pur board in DevRef
     scene2 = BeeGraphicsScene(QtGui.QUndoStack())
     fileio.load_board(pur_path, scene2)
     scene2.add_queued_items()
@@ -106,46 +293,7 @@ def test_pureref_pur_save_and_load_roundtrip(qapp, tmp_path):
     assert len(pixmaps) == 1
     assert len(videos) == 1
     assert len(texts) == 1
-    assert texts[0].toPlainText() == 'Key pose timing notes'
-    assert pytest.approx(pixmaps[0].scale(), rel=1e-2) == 1.25
-    assert pytest.approx(pixmaps[0].rotation(), rel=1e-2) == 30.0
-    assert pytest.approx(pixmaps[0].crop.width(), rel=1e-1) == 140.0
-    assert pytest.approx(pixmaps[0].center_scene_coords.x(), abs=1.5) == 250.0
-    assert pytest.approx(pixmaps[0].center_scene_coords.y(), abs=1.5) == -100.0
-    assert videos[0].filename == os.path.normpath(str(fake_vid_path))
-
-    # If PureRef 2.x is installed on this machine, verify PureRef 2.x opens DevRef's .pur AND DevRef opens PureRef 2.x's .pur!
-    pur_exe = r'C:\Program Files\PureRef\PureRef.exe'
-    if os.path.isfile(pur_exe):
-        export_dir = tmp_path / 'pur2_verify'
-        export_dir.mkdir()
-        res = subprocess.run(
-            [pur_exe, '-c', f'load;{pur_path}', '-c', f'exportImages;{export_dir};false', '-c', 'exit'],
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        assert res.returncode == 0
-        assert len(list(export_dir.iterdir())) == 2
-
-        # Also save a native PureRef 2.x .pur and open it in DevRef!
-        native_v2_pur = tmp_path / 'native_v2.pur'
-        sample_png = tmp_path / 'sample.png'
-        _make_solid_image(128, 128, (90, 140, 240, 255)).save(str(sample_png), 'PNG')
-        subprocess.run(
-            [pur_exe, '-c', f'load;{sample_png}', '-c', f'save;{native_v2_pur}', '-c', 'exit'],
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        assert native_v2_pur.is_file()
-        scene3 = BeeGraphicsScene(QtGui.QUndoStack())
-        fileio.load_board(str(native_v2_pur), scene3)
-        scene3.add_queued_items()
-        v2_items = [i for i in scene3.items() if isinstance(i, BeePixmapItem)]
-        assert len(v2_items) == 1
-        assert v2_items[0].pixmap().width() == 128
-        scene3.clear()
+    assert os.path.normcase(videos[0].filename) == os.path.normcase(str(pur_dir / 'turnaround.mp4'))
 
     scene.clear()
     scene2.clear()

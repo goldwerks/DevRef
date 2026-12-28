@@ -8,10 +8,12 @@
 
 ### 🎬 Native Video & Animated GIF Support
 Drop videos right alongside static reference images on the infinite canvas:
-* **Supported Formats:** `.mp4`, `.m4v`, `.mov`, `.webm`, `.mkv`, `.avi`, `.wmv`, plus animated `.gif` and animated `.webp` (powered natively by Qt6's built-in FFmpeg multimedia backend — no external setup required).
+* **Supported Formats:** `.mp4`, `.m4v`, `.mov`, `.webm`, `.mkv`, `.avi`, `.wmv`, plus animated `.gif` and animated `.webp` (hardware-decoded via Windows Media Foundation — no external setup required).
+* **Paused on First Frame by Default:** Newly dropped videos decode and display their crisp first frame and remain paused (0% idle CPU/GPU) until you click **Play** (`Space`) — configurable anytime under **Settings → Videos**.
 * **On-Canvas Transport HUD:** Hover or select any video to access **Play/Pause**, an interactive **Timeline Scrubber**, **Frame-by-Frame Stepping (`<` / `>`)**, **Playback Speed (`0.25x` – `2.0x`)**, and **Audio Mute/Unmute** (muted by default on drop).
-* **Full Canvas Transform Support:** Videos work seamlessly with **crop (`Shift+C`)**, **horizontal/vertical flip (`H` / `V`)**, **rotation**, **grayscale value-checking (`G`)**, **opacity**, **live color picker (`S`)**, and **copying the exact paused frame to clipboard (`Ctrl+C`)**.
-* **Zero-Bloat Saves:** `.devref` / `.bee` SQLite boards store a crisp poster frame plus smart relative/absolute video path linking (with optional embedded media for compact clips), keeping project saves fast and lightweight.
+* **Multi-Video Performance Governor:** Built for heavy boards with dozens of videos — muted videos allocate zero WASAPI audio streams, off-screen & minimized videos auto-suspend decoding, simultaneous active decoders are capped (`Settings → Videos`), and background tiles use adaptive FPS throttling while keeping your selected/hovered video at 60 fps.
+* **Never Lose Your Videos:** On `Save` (`Ctrl+S`), DevRef automatically copies external/web-dropped video files into the same folder as your saved `.devref` / `.pur` board so references never break.
+* **Direct Browser Drag-and-Drop:** Drag images, GIFs, or videos straight from open web pages (ArtStation, Pinterest, Google Images, Pixiv, X/Twitter, Discord, etc.) directly onto the DevRef canvas.
 
 ### 📂 PureRef (`.pur`) Open, Edit & Save Support
 * **Open `.pur` Boards Directly:** Open or drag-and-drop PureRef `.pur` boards (`Ctrl+O` or file drop).

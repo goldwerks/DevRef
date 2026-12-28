@@ -110,12 +110,20 @@ class BeeSettingsEvents(QtCore.QObject):
 settings_events = BeeSettingsEvents()
 
 
+def _cast_bool(val):
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    return str(val).strip().lower() in ('true', '1', 'yes', 'on')
+
+
 class BeeSettings(QtCore.QSettings):
 
     FIELDS = {
         'Save/confirm_close_unsaved': {
             'default': True,
-            'cast': bool,
+            'cast': _cast_bool,
         },
         'Items/image_storage_format': {
             'default': 'best',
@@ -136,7 +144,32 @@ class BeeSettings(QtCore.QSettings):
             'cast': int,
             'validate': lambda x: x >= 0,
             'post_save_callback': QtGui.QImageReader.setAllocationLimit,
-        }
+        },
+        'Videos/autoplay': {
+            'default': False,
+            'cast': _cast_bool,
+        },
+        'Videos/mute_by_default': {
+            'default': True,
+            'cast': _cast_bool,
+        },
+        'Videos/loop_by_default': {
+            'default': True,
+            'cast': _cast_bool,
+        },
+        'Videos/pause_offscreen': {
+            'default': True,
+            'cast': _cast_bool,
+        },
+        'Videos/max_simultaneous': {
+            'default': 8,
+            'cast': int,
+            'validate': lambda x: 1 <= x <= 32,
+        },
+        'Videos/copy_to_board_folder': {
+            'default': True,
+            'cast': _cast_bool,
+        },
     }
 
     def __init__(self):

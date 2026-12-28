@@ -745,6 +745,12 @@ class BeeGraphicsView(MainControlsMixin,
             return
         text = clipboard.text()
         if text:
+            stripped = text.strip()
+            if (stripped.startswith(('http://', 'https://', 'data:image/'))
+                    and '\n' not in stripped and ' ' not in stripped):
+                view_pos = self.mapFromGlobal(self.cursor().pos())
+                self.do_insert_images([stripped], view_pos)
+                return
             item = BeeTextItem(text)
             item.setScale(1 / self.get_scale())
             self.undo_stack.push(commands.InsertItems(self.scene, [item], pos))
@@ -1026,6 +1032,14 @@ class BeeGraphicsView(MainControlsMixin,
     def on_action_video_speed_up(self):
         for video in self._selected_videos():
             video.cycle_speed(1)
+
+    def on_action_video_play_all(self):
+        for item in self.scene.items_by_type('video'):
+            item.play()
+
+    def on_action_video_pause_all(self):
+        for item in self.scene.items_by_type('video'):
+            item.pause()
 
     def keyPressEvent(self, event):
         if self.keyPressEventMainControls(event):

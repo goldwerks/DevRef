@@ -15,7 +15,7 @@
 
 APPNAME = 'DevRef'
 APPNAME_FULL = f'{APPNAME} — Reference Image & Video Board'
-VERSION = '0.4.0'
+VERSION = '0.5.0'
 WEBSITE = 'https://github.com/goldwerks/DevRef'
 COPYRIGHT = (
     'Copyright © 2026 Dmitriy Golovinov<br/>'
