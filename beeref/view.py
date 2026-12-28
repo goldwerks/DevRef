@@ -30,6 +30,7 @@ from beeref.fileio.errors import IMG_LOADING_ERROR_MSG
 from beeref.fileio.export import exporter_registry, ImagesToDirectoryExporter
 from beeref import widgets
 from beeref.items import BeePixmapItem, BeeTextItem
+from beeref.video import get_supported_video_formats
 from beeref.main_controls import MainControlsMixin
 from beeref.scene import BeeGraphicsScene
 from beeref.utils import get_file_extension_from_format, qcolor_to_hex
@@ -85,7 +86,7 @@ class BeeGraphicsView(MainControlsMixin,
         # Load files given via command line
         if commandline_args.filenames:
             fn = commandline_args.filenames[0]
-            if os.path.splitext(fn)[1] == '.bee':
+            if fileio.is_board_file(fn):
                 self.open_from_file(fn)
             else:
                 self.do_insert_images(commandline_args.filenames)
@@ -410,7 +411,7 @@ class BeeGraphicsView(MainControlsMixin,
                 self,
                 'Problem loading file',
                 ('<p>Problem loading file %s</p>'
-                 '<p>Not accessible or not a proper bee file</p>') % filename)
+                 '<p>Not accessible or not a valid DevRef / BeeRef / PureRef board</p>') % filename)
         else:
             self.filename = filename
             self.scene.add_queued_items()
@@ -427,7 +428,7 @@ class BeeGraphicsView(MainControlsMixin,
         logger.info(f'Opening file {filename}')
         self.clear_scene()
         self.worker = fileio.ThreadedIO(
-            fileio.load_bee, filename, self.scene)
+            fileio.load_board, filename, self.scene)
         self.worker.progress.connect(self.on_items_loaded)
         self.worker.finished.connect(self.on_loading_finished)
         self.progress = widgets.BeeProgressDialog(
@@ -444,10 +445,15 @@ class BeeGraphicsView(MainControlsMixin,
             return
 
         self.cancel_active_modes()
+        board_filter = ';;'.join((
+            f'All Supported Boards (*.devref *.bee *.pur)',
+            f'{constants.APPNAME} Board (*.devref *.bee)',
+            'PureRef Board (*.pur)',
+        ))
         filename, f = QtWidgets.QFileDialog.getOpenFileName(
             parent=self,
-            caption='Open file',
-            filter=f'{constants.APPNAME} File (*.bee)')
+            caption='Open board',
+            filter=board_filter)
         if filename:
             filename = os.path.normpath(filename)
             self.open_from_file(filename)
@@ -465,10 +471,10 @@ class BeeGraphicsView(MainControlsMixin,
             self.undo_stack.setClean()
 
     def do_save(self, filename, create_new):
-        if not fileio.is_bee_file(filename):
-            filename = f'{filename}.bee'
+        if not fileio.is_board_file(filename):
+            filename = f'{filename}.devref'
         self.worker = fileio.ThreadedIO(
-            fileio.save_bee, filename, self.scene, create_new=create_new)
+            fileio.save_board, filename, self.scene, create_new=create_new)
         self.worker.finished.connect(self.on_saving_finished)
         self.progress = widgets.BeeProgressDialog(
             f'Saving {filename}',
@@ -479,12 +485,26 @@ class BeeGraphicsView(MainControlsMixin,
     def on_action_save_as(self):
         self.cancel_active_modes()
         directory = os.path.dirname(self.filename) if self.filename else None
-        filename, f = QtWidgets.QFileDialog.getSaveFileName(
+        save_filter = ';;'.join((
+            f'{constants.APPNAME} Board (*.devref)',
+            'PureRef Board (*.pur)',
+            'BeeRef Board (*.bee)',
+        ))
+        selected_filter = None
+        if self.filename and fileio.is_pur_file(self.filename):
+            selected_filter = 'PureRef Board (*.pur)'
+        elif self.filename and self.filename.lower().endswith('.bee'):
+            selected_filter = 'BeeRef Board (*.bee)'
+        filename, fmt = QtWidgets.QFileDialog.getSaveFileName(
             parent=self,
-            caption='Save file',
-            directory=directory,
-            filter=f'{constants.APPNAME} File (*.bee)')
+            caption='Save board',
+            directory=self.filename or directory,
+            filter=save_filter,
+            initialFilter=selected_filter or f'{constants.APPNAME} Board (*.devref)')
         if filename:
+            if not os.path.splitext(filename)[1]:
+                ext = get_file_extension_from_format(fmt) if fmt else 'devref'
+                filename = f'{filename}.{ext}'
             self.do_save(filename, create_new=True)
 
     def on_action_save(self):
@@ -644,13 +664,20 @@ class BeeGraphicsView(MainControlsMixin,
 
     def on_action_insert_images(self):
         self.cancel_active_modes()
-        formats = self.get_supported_image_formats(QtGui.QImageReader)
-        logger.debug(f'Supported image types for reading: {formats}')
+        img_formats = self.get_supported_image_formats(QtGui.QImageReader)
+        vid_formats = get_supported_video_formats()
+        all_formats = f'{img_formats} {vid_formats}'
+        logger.debug(f'Supported media types for reading: {all_formats}')
         filenames, f = QtWidgets.QFileDialog.getOpenFileNames(
             parent=self,
-            caption='Select one or more images to open',
-            filter=f'Images ({formats})')
-        self.do_insert_images(filenames)
+            caption='Select one or more images or videos to insert',
+            filter=';;'.join((
+                f'Images & Videos ({all_formats})',
+                f'Videos ({vid_formats})',
+                f'Images ({img_formats})',
+            )))
+        if filenames:
+            self.do_insert_images(filenames)
 
     def on_action_insert_text(self):
         self.cancel_active_modes()
@@ -693,6 +720,21 @@ class BeeGraphicsView(MainControlsMixin,
             self.scene.paste_from_internal_clipboard(pos)
             return
 
+        if clipboard.mimeData().hasUrls():
+            urls = clipboard.mimeData().urls()
+            if (len(urls) == 1
+                    and urls[0].isLocalFile()
+                    and fileio.is_board_file(urls[0].toLocalFile())):
+                if (not self.scene.items()
+                        or self.get_confirmation_unsaved_changes(
+                            'There are unsaved changes. '
+                            'Are you sure you want to open a new board?')):
+                    self.open_from_file(urls[0].toLocalFile())
+                return
+            view_pos = self.mapFromGlobal(self.cursor().pos())
+            self.do_insert_images(urls, view_pos)
+            return
+
         img = clipboard.image()
         if not img.isNull():
             item = BeePixmapItem(img)
@@ -724,6 +766,8 @@ class BeeGraphicsView(MainControlsMixin,
                                      self.scene.has_selection())
         self.actiongroup_set_enabled('active_when_single_image',
                                      self.scene.has_single_image_selection())
+        self.actiongroup_set_enabled('active_when_video',
+                                     self.scene.has_video_selection())
 
         if self.scene.has_selection():
             item = self.scene.selectedItems(user_only=True)[0]
@@ -949,6 +993,36 @@ class BeeGraphicsView(MainControlsMixin,
         super().resizeEvent(event)
         self.recalc_scene_rect()
         self.welcome_overlay.resize(self.size())
+
+    def _selected_videos(self):
+        return [
+            item for item in self.scene.selectedItems(user_only=True)
+            if getattr(item, 'is_video', False)
+        ]
+
+    def on_action_video_play_pause(self):
+        for video in self._selected_videos():
+            video.toggle_play_pause()
+
+    def on_action_video_prev_frame(self):
+        for video in self._selected_videos():
+            video.step_frame(-1)
+
+    def on_action_video_next_frame(self):
+        for video in self._selected_videos():
+            video.step_frame(1)
+
+    def on_action_video_mute(self):
+        for video in self._selected_videos():
+            video.toggle_mute()
+
+    def on_action_video_speed_down(self):
+        for video in self._selected_videos():
+            video.cycle_speed(-1)
+
+    def on_action_video_speed_up(self):
+        for video in self._selected_videos():
+            video.cycle_speed(1)
 
     def keyPressEvent(self, event):
         if self.keyPressEventMainControls(event):

@@ -116,6 +116,18 @@ menu_structure = [
         ],
     },
     {
+        'menu': 'Vi&deo',
+        'items': [
+            'video_play_pause',
+            'video_prev_frame',
+            'video_next_frame',
+            MENU_SEPARATOR,
+            'video_mute',
+            'video_speed_down',
+            'video_speed_up',
+        ],
+    },
+    {
         'menu': '&Settings',
         'items': [
             'settings',

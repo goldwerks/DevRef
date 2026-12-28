@@ -57,6 +57,9 @@ class BeeGraphicsScene(QtWidgets.QGraphicsScene):
 
     def clear(self):
         self._clear_ongoing = True
+        for item in list(self.items()):
+            if hasattr(item, 'cleanup_media'):
+                item.cleanup_media()
         super().clear()
         self.internal_clipboard = []
         self.rubberband_item = RubberbandItem()
@@ -362,6 +365,14 @@ class BeeGraphicsScene(QtWidgets.QGraphicsScene):
         if self.has_single_selection():
             return self.selectedItems(user_only=True)[0].is_image
         return False
+
+    def has_video_selection(self):
+        """Checks whether at least one video item is currently selected."""
+
+        return any(
+            getattr(item, 'is_video', False)
+            for item in self.selectedItems(user_only=True)
+        )
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.RightButton:

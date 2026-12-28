@@ -1,50 +1,64 @@
-# This file is part of BeeRef.
+# This file is part of DevRef (forked from BeeRef).
 #
-# BeeRef is free software: you can redistribute it and/or modify
+# DevRef is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
 #
-# BeeRef is distributed in the hope that it will be useful,
+# DevRef is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
-# along with BeeRef.  If not, see <https://www.gnu.org/licenses/>.
+# along with DevRef.  If not, see <https://www.gnu.org/licenses/>.
 
 import logging
+import os
 
-from PyQt6 import QtCore
+from PyQt6 import QtCore, QtGui
 
 from beeref import commands
 from beeref.fileio.errors import BeeFileIOError
 from beeref.fileio.image import load_image
+from beeref.fileio.pur import is_pur_file, load_pur, save_pur
 from beeref.fileio.sql import SQLiteIO, is_bee_file
 from beeref.items import BeePixmapItem
+from beeref.video import BeeVideoItem, is_animated_image_file, is_playable_media
 
 
 __all__ = [
     'is_bee_file',
+    'is_pur_file',
+    'is_board_file',
     'load_bee',
     'save_bee',
+    'load_pur',
+    'save_pur',
+    'load_board',
+    'save_board',
     'load_images',
-    'ThreadedLoader',
+    'ThreadedIO',
     'BeeFileIOError',
 ]
 
 logger = logging.getLogger(__name__)
 
 
+def is_board_file(path):
+    """Return True if path is a .devref, .bee, or .pur board file."""
+    return is_bee_file(path) or is_pur_file(path)
+
+
 def load_bee(filename, scene, worker=None):
-    """Load BeeRef native file."""
+    """Load DevRef / BeeRef SQLite native file."""
     logger.info(f'Loading from file {filename}...')
     io = SQLiteIO(filename, scene, readonly=True, worker=worker)
     return io.read()
 
 
 def save_bee(filename, scene, create_new=False, worker=None):
-    """Save BeeRef native file."""
+    """Save DevRef / BeeRef SQLite native file."""
     logger.info(f'Saving to file {filename}...')
     logger.debug(f'Create new: {create_new}')
     io = SQLiteIO(filename, scene, create_new, worker=worker)
@@ -52,32 +66,66 @@ def save_bee(filename, scene, create_new=False, worker=None):
     logger.info('End save')
 
 
+def load_board(filename, scene, worker=None):
+    """Load either a PureRef (.pur) board or a DevRef/BeeRef (.devref/.bee) board."""
+    if is_pur_file(filename):
+        return load_pur(filename, scene, worker=worker)
+    return load_bee(filename, scene, worker=worker)
+
+
+def save_board(filename, scene, create_new=False, worker=None):
+    """Save either a PureRef (.pur) board or a DevRef/BeeRef (.devref/.bee) board."""
+    if is_pur_file(filename):
+        return save_pur(filename, scene, create_new=create_new, worker=worker)
+    return save_bee(filename, scene, create_new=create_new, worker=worker)
+
+
+def _extract_local_path(filename):
+    if isinstance(filename, str):
+        return os.path.normpath(filename)
+    if hasattr(filename, 'isLocalFile') and filename.isLocalFile():
+        return os.path.normpath(filename.toLocalFile())
+    return None
+
+
 def load_images(filenames, pos, scene, worker):
-    """Add images to existing scene."""
+    """Add images and/or videos (.mp4, .mov, .webm, .gif, etc.) to existing scene."""
 
     errors = []
     items = []
     worker.begin_processing.emit(len(filenames))
     for i, filename in enumerate(filenames):
-        logger.info(f'Loading image from file {filename}')
-        img, filename = load_image(filename)
-        worker.progress.emit(i)
-        if img.isNull():
-            logger.info(f'Could not load file {filename}')
-            errors.append(filename)
-            continue
+        local_path = _extract_local_path(filename)
+        if local_path and os.path.isfile(local_path) and is_playable_media(local_path):
+            logger.info(f'Loading playable video/animation from file {local_path}')
+            poster = QtGui.QImage(local_path) if is_animated_image_file(local_path) else None
+            item = BeeVideoItem(poster, filename=local_path)
+            item.set_pos_center(pos)
+            scene.add_item_later({'item': item, 'type': 'video'}, selected=True)
+            items.append(item)
+            worker.progress.emit(i)
+        else:
+            logger.info(f'Loading image from file {filename}')
+            img, resolved = load_image(filename)
+            worker.progress.emit(i)
+            if img.isNull():
+                logger.info(f'Could not load file {resolved}')
+                errors.append(resolved)
+                continue
 
-        item = BeePixmapItem(img, filename)
-        item.set_pos_center(pos)
-        scene.add_item_later({'item': item, 'type': 'pixmap'}, selected=True)
-        items.append(item)
+            item = BeePixmapItem(img, resolved)
+            item.set_pos_center(pos)
+            scene.add_item_later({'item': item, 'type': 'pixmap'}, selected=True)
+            items.append(item)
+
         if worker.canceled:
             break
         # Give main thread time to process items:
         worker.msleep(10)
 
-    scene.undo_stack.push(
-        commands.InsertItems(scene, items, ignore_first_redo=True))
+    if items:
+        scene.undo_stack.push(
+            commands.InsertItems(scene, items, ignore_first_redo=True))
     worker.finished.emit('', errors)
 
 

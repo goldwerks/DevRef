@@ -13,11 +13,14 @@
 # You should have received a copy of the GNU General Public License
 # along with BeeRef.  If not, see <https://www.gnu.org/licenses/>.
 
-APPNAME = 'BeeRef'
-APPNAME_FULL = f'{APPNAME} Reference Image Viewer'
-VERSION = '0.3.4-dev'
-WEBSITE = 'https://github.com/rbreu/beeref'
-COPYRIGHT = 'Copyright © 2021-2024 Rebecca Breu'
+APPNAME = 'DevRef'
+APPNAME_FULL = f'{APPNAME} — Reference Image & Video Board'
+VERSION = '0.4.0'
+WEBSITE = 'https://github.com/goldwerks/DevRef'
+COPYRIGHT = (
+    'Copyright © 2026 Dmitriy Golovinov<br/>'
+    'Forked from BeeRef (Copyright © 2021-2024 Rebecca Breu)'
+)
 
 CHANGED_SYMBOL = '✎'
 

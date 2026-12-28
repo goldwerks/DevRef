@@ -14,6 +14,7 @@
 # along with BeeRef.  If not, see <https://www.gnu.org/licenses/>.
 
 import logging
+import os.path
 
 from PyQt6 import QtCore, QtGui
 from PyQt6.QtCore import Qt
@@ -94,13 +95,17 @@ class MainControlsMixin:
                             round(event.position().y()))
         if mimedata.hasUrls():
             logger.debug(f'Found dropped urls: {mimedata.urls()}')
-            if not self.control_target.scene.items():
-                # Check if we have a bee file we can open directly
-                path = mimedata.urls()[0]
-                if (path.isLocalFile()
-                        and fileio.is_bee_file(path.toLocalFile())):
-                    self.control_target.open_from_file(path.toLocalFile())
-                    return
+            path = mimedata.urls()[0]
+            if (len(mimedata.urls()) == 1
+                    and path.isLocalFile()
+                    and fileio.is_board_file(path.toLocalFile())):
+                local_file = os.path.normpath(path.toLocalFile())
+                if (not self.control_target.scene.items()
+                        or self.control_target.get_confirmation_unsaved_changes(
+                            'There are unsaved changes. '
+                            'Are you sure you want to open a new board?')):
+                    self.control_target.open_from_file(local_file)
+                return
             self.control_target.do_insert_images(mimedata.urls(), pos)
         elif mimedata.hasImage():
             img = QtGui.QImage(mimedata.imageData())

@@ -804,3 +804,7 @@ class BeeErrorItem(BeeItemMixin, QtWidgets.QGraphicsTextItem):
 
     def copy_to_clipboard(self, clipboard):
         clipboard.setText(self.toPlainText())
+
+
+# Register BeeVideoItem in item_registry whenever beeref.items is imported
+from beeref.video import BeeVideoItem  # noqa: E402,F401

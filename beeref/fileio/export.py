@@ -210,7 +210,7 @@ class SceneToSVGExporter(SceneExporterBase):
                     attrib={'style': ';'.join(styles),
                             'dominant-baseline': 'hanging'})
                 element.text = item.toPlainText()
-            if item.TYPE == 'pixmap':
+            if item.TYPE in ('pixmap', 'video'):
                 width = item.width * item.scale()
                 height = item.height * item.scale()
                 pixmap, imgformat = item.pixmap_to_bytes(
@@ -286,7 +286,10 @@ class ImagesToDirectoryExporter(ExporterBase):
     def __init__(self, scene, dirname):
         self.scene = scene
         self.dirname = dirname
-        self.items = list(self.scene.items_by_type(BeePixmapItem.TYPE))
+        self.items = (
+            list(self.scene.items_by_type(BeePixmapItem.TYPE))
+            + list(self.scene.items_by_type('video'))
+        )
         self.max_save_id = 0
         for item in self.items:
             if item.save_id:

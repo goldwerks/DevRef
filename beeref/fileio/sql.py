@@ -35,6 +35,7 @@ from PyQt6 import QtGui
 
 from beeref import constants
 from beeref.items import BeePixmapItem, BeeErrorItem
+from beeref.video import BeeVideoItem, is_playable_media
 from .errors import BeeFileIOError, IMG_LOADING_ERROR_MSG
 from .schema import SCHEMA, USER_VERSION, MIGRATIONS, APPLICATION_ID
 
@@ -43,9 +44,9 @@ logger = logging.getLogger(__name__)
 
 
 def is_bee_file(path):
-    """Check whether the file at the given path is a bee file."""
+    """Check whether the file at the given path is a DevRef or BeeRef SQLite board."""
 
-    return os.path.splitext(path)[1] == '.bee'
+    return os.path.splitext(str(path))[1].lower() in ('.bee', '.devref')
 
 
 def handle_sqlite_errors(func):
@@ -225,6 +226,22 @@ class SQLiteIO:
                         + IMG_LOADING_ERROR_MSG)
                     data['type'] = BeeErrorItem.TYPE
                 data['item'] = item
+            elif data['type'] == 'video':
+                raw_fn = data['data'].get('filename')
+                resolved_fn = raw_fn
+                if raw_fn and not os.path.isfile(raw_fn):
+                    candidate = os.path.join(
+                        os.path.dirname(os.path.abspath(self.filename)),
+                        os.path.basename(raw_fn),
+                    )
+                    if os.path.isfile(candidate):
+                        resolved_fn = candidate
+                item = BeeVideoItem(QtGui.QImage(), filename=resolved_fn)
+                if row[9]:
+                    item.pixmap_from_bytes(row[9])
+                    item._has_real_frame = not item.pixmap().isNull()
+                data['data']['filename'] = resolved_fn
+                data['item'] = item
 
             self.scene.add_item_later(data)
 
@@ -327,4 +344,9 @@ class SQLiteIO:
              item.rotation(), item.flip(),
              json.dumps(item.get_extra_save_data()),
              item.save_id))
+        if getattr(item, 'TYPE', None) == 'video' and hasattr(item, 'pixmap_to_bytes'):
+            pixmap, _ = item.pixmap_to_bytes()
+            self.ex(
+                'UPDATE sqlar SET sz=?, data=? WHERE item_id=?',
+                (len(pixmap), pixmap, item.save_id))
         self.connection.commit()

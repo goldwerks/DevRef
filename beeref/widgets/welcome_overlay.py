@@ -87,8 +87,10 @@ class RecentFilesView(QtWidgets.QListView):
 class WelcomeOverlay(MainControlsMixin, QtWidgets.QWidget):
     """Some basic info to be displayed when the scene is empty."""
 
-    txt = """<p>Paste or drop images here.</p>
-             <p>Right-click for more options.</p>"""
+    txt = """<h2 style="margin-bottom:6px;">DevRef</h2>
+             <p>Paste or drop <b>images</b>, <b>videos</b> (<code>.mp4</code>, <code>.webm</code>, <code>.mov</code>, <code>.gif</code>),<br/>
+             or <b>PureRef / DevRef boards</b> (<code>.pur</code>, <code>.devref</code>, <code>.bee</code>) here.</p>
+             <p style="color:#9a9a9a;">Right-click anywhere for options.</p>"""
 
     def __init__(self, parent):
         super().__init__(parent)
