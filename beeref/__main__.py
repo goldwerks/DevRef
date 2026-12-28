@@ -21,6 +21,12 @@ import platform
 import signal
 import sys
 
+if sys.platform.startswith('win') and 'QT_MEDIA_BACKEND' not in os.environ:
+    # PyQt6 wheels on Windows ship windowsmediaplugin.dll (Media Foundation)
+    # without external GPL FFmpeg DLLs; select the native Windows backend
+    # automatically so MP4/MOV/WMV/AVI hardware decoding works out of the box.
+    os.environ['QT_MEDIA_BACKEND'] = 'windows'
+
 from PyQt6 import QtCore, QtWidgets
 
 from beeref import constants
@@ -66,6 +72,10 @@ class BeeRefMainWindow(QtWidgets.QMainWindow):
     def closeEvent(self, event):
         geom = self.saveGeometry()
         self.view.settings.setValue('MainWindow/geometry', geom)
+        try:
+            self.view.scene.clear()
+        except RuntimeError:
+            pass
         event.accept()
 
     def __del__(self):

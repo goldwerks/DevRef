@@ -760,8 +760,11 @@ class BeeGraphicsView(MainControlsMixin,
             QtCore.QUrl.fromLocalFile(dirname))
 
     def on_selection_changed(self):
-        logger.debug('Currently selected items: %s',
-                     len(self.scene.selectedItems(user_only=True)))
+        try:
+            selected = self.scene.selectedItems(user_only=True)
+        except RuntimeError:
+            return
+        logger.debug('Currently selected items: %s', len(selected))
         self.actiongroup_set_enabled('active_when_selection',
                                      self.scene.has_selection())
         self.actiongroup_set_enabled('active_when_single_image',

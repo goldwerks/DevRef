@@ -8,12 +8,12 @@ from beeref import constants
 
 
 block_cipher = None
-appname = f'{constants.APPNAME}-{constants.VERSION}'
+appname = constants.APPNAME
 
 if sys.platform.startswith('win'):
     icon = 'logo.ico'
 else:
-    icon = 'logo.icns'  # For OSX; param gets ignored on Linux
+    icon = 'logo.icns'  # For macOS; param gets ignored on Linux
 
 
 a = Analysis(
@@ -22,16 +22,24 @@ a = Analysis(
     binaries=[],
     datas=[
         (join('beeref', 'documentation'), join('beeref', 'documentation')),
-        (join('beeref', 'assets', '*.png'), join('beeref', 'assets'))],
-    hiddenimports=[],
+        (join('beeref', 'assets', '*.png'), join('beeref', 'assets')),
+        (join('beeref', 'assets', '*.svg'), join('beeref', 'assets')),
+        (join('beeref', 'assets', '*.ico'), join('beeref', 'assets')),
+    ],
+    hiddenimports=[
+        'PyQt6.QtMultimedia',
+        'beeref.video',
+        'beeref.fileio.pur',
+    ],
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=[join('tools', 'pyi_rth_qt_media.py')],
     excludes=[],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,
-    noarchive=False)
+    noarchive=False,
+)
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
@@ -53,21 +61,23 @@ exe = EXE(
     disable_windowed_traceback=False,
     target_arch=None,
     codesign_identity=None,
-    entitlements_file=None ,
-    icon=join('beeref', 'assets', icon))
+    entitlements_file=None,
+    icon=join('beeref', 'assets', icon),
+)
 
 if sys.platform == 'darwin':
     app = BUNDLE(
         exe,
         name=f'{constants.APPNAME}.app',
         icon=join('beeref', 'assets', icon),
-        bundle_identifier='org.beeref.app',
+        bundle_identifier='org.devref.app',
         version=f'{constants.VERSION}',
         info_plist={
             'CFBundleDocumentTypes': [
                 {
-                    'CFBundleTypeExtensions': [ 'bee' ],
-                    'CFBundleTypeRole': 'Viewer'
+                    'CFBundleTypeExtensions': ['devref', 'bee', 'pur'],
+                    'CFBundleTypeRole': 'Editor',
                 }
             ]
-        })
+        },
+    )

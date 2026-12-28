@@ -19,6 +19,10 @@ canvas item with interactive timeline scrubbing, frame stepping, speed, and mute
 
 import logging
 import os
+import sys
+
+if sys.platform.startswith('win') and 'QT_MEDIA_BACKEND' not in os.environ:
+    os.environ['QT_MEDIA_BACKEND'] = 'windows'
 
 from PyQt6 import QtCore, QtGui, QtMultimedia, QtWidgets
 from PyQt6.QtCore import Qt
