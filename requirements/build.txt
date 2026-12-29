@@ -1,3 +1,2 @@
-# For the build action on github
-
-pyinstaller==6.6.0
+# For PyInstaller standalone builds
+pyinstaller>=6.22.0

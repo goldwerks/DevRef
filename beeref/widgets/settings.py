@@ -16,7 +16,7 @@
 from functools import partial
 import logging
 
-from PyQt6 import QtWidgets
+from PyQt6 import QtGui, QtWidgets
 from PyQt6.QtCore import Qt
 
 from beeref import constants
@@ -238,28 +238,127 @@ class VideoCopyToBoardFolderWidget(SingleCheckboxGroup):
     KEY = 'Videos/copy_to_board_folder'
 
 
+class RightClickDragMoveWidget(SingleCheckboxGroup):
+    TITLE = 'PureRef Window Dragging:'
+    HELPTEXT = (
+        'Hold Right-Click and drag anywhere on the window to move it '
+        '(a quick Right-Click still opens the context menu).')
+    LABEL = 'Right-click + drag moves window'
+    KEY = 'Window/right_click_drag_move'
+
+
+class ShowTitleBarStartupWidget(SingleCheckboxGroup):
+    TITLE = 'Window Frame / Title Bar:'
+    HELPTEXT = (
+        'Uncheck for PureRef-style borderless floating window (resizable from '
+        'all 8 edges; toggle anytime with Ctrl+B).')
+    LABEL = 'Show window title bar'
+    KEY = 'View/show_titlebar'
+
+
+class BilinearSamplingWidget(SingleCheckboxGroup):
+    TITLE = 'Image Filtering (Alt+T):'
+    HELPTEXT = (
+        'Smooth bilinear filtering when zoomed out. Uncheck for crisp '
+        'nearest-neighbor pixel-art sampling.')
+    LABEL = 'Enable smooth bilinear sampling'
+    KEY = 'Items/bilinear_sampling'
+
+
+class WindowOpacityWidget(IntegerGroup):
+    TITLE = 'Window Opacity (%):'
+    HELPTEXT = 'Overall window opacity (15% – 100%, or Ctrl+= / Ctrl+-).'
+    KEY = 'View/window_opacity'
+    MIN = 15
+    MAX = 100
+
+
+class ThemePresetWidget(RadioGroup):
+    TITLE = 'PureRef Theme Preset:'
+    HELPTEXT = 'Switch presets anytime with Alt+1 (Dark), Alt+2 (Light), Alt+3 (Glass).'
+    KEY = 'View/theme_preset'
+    OPTIONS = (
+        ('dark', 'Dark (PureRef Default — Alt+1)', 'Classic dark charcoal canvas'),
+        ('light', 'Light (Alt+2)', 'Light neutral studio canvas'),
+        ('glass', 'Glass Overlay (Alt+3)', 'Translucent floating reference board'),
+    )
+
+
+class CanvasColorWidget(QtWidgets.QGroupBox):
+    """Custom canvas background color picker matching PureRef Appearance."""
+
+    def __init__(self, view=None):
+        super().__init__('Canvas Background Color:')
+        self.view = view
+        self.settings = BeeSettings()
+        layout = QtWidgets.QVBoxLayout()
+        self.setLayout(layout)
+        layout.addWidget(QtWidgets.QLabel('Custom canvas background hex color:'))
+
+        row = QtWidgets.QHBoxLayout()
+        self.swatch = QtWidgets.QLabel()
+        self.swatch.setFixedSize(28, 24)
+        self.btn = QtWidgets.QPushButton('Choose Canvas Color...')
+        self.btn.clicked.connect(self.on_pick_color)
+        row.addWidget(self.swatch)
+        row.addWidget(self.btn)
+        row.addStretch(1)
+        layout.addLayout(row)
+        layout.addStretch(100)
+        self._refresh_swatch()
+        settings_events.restore_defaults.connect(self._refresh_swatch)
+
+    def _refresh_swatch(self):
+        hex_col = self.settings.valueOrDefault('View/canvas_color')
+        self.swatch.setStyleSheet(
+            f'background-color: {hex_col}; border: 1px solid #888; border-radius: 3px;'
+        )
+        self.btn.setText(f'Color: {hex_col}')
+
+    def on_pick_color(self):
+        cur = QtGui.QColor(self.settings.valueOrDefault('View/canvas_color'))
+        chosen = QtWidgets.QColorDialog.getColor(cur, self, 'Select Canvas Color')
+        if chosen.isValid():
+            hex_col = chosen.name()
+            self.settings.setValue('View/canvas_color', hex_col)
+            self._refresh_swatch()
+            if self.view is not None and hasattr(self.view, 'apply_appearance_settings'):
+                self.view.apply_appearance_settings(use_custom_color=True)
+
+
 class SettingsDialog(QtWidgets.QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle(f'{constants.APPNAME} Settings')
         tabs = QtWidgets.QTabWidget()
 
-        # Miscellaneous
-        misc = QtWidgets.QWidget()
-        misc_layout = QtWidgets.QGridLayout()
-        misc.setLayout(misc_layout)
-        misc_layout.addWidget(ConfirmCloseUnsavedWidget(), 0, 0)
-        tabs.addTab(misc, '&Miscellaneous')
-
-        # Images & Items
-        items = QtWidgets.QWidget()
-        items_layout = QtWidgets.QGridLayout()
-        items.setLayout(items_layout)
-        items_layout.addWidget(ImageStorageFormatWidget(), 0, 0)
-        items_layout.addWidget(AllocationLimitWidget(), 0, 1)
-        items_layout.addWidget(ArrangeGapWidget(), 1, 0)
-        items_layout.addWidget(ArrangeDefaultWidget(), 1, 1)
-        tabs.addTab(items, '&Images && Items')
+        # PureRef Window & Appearance (First Tab!)
+        appearance = QtWidgets.QWidget()
+        app_layout = QtWidgets.QGridLayout()
+        appearance.setLayout(app_layout)
+        theme_w = ThemePresetWidget()
+        opacity_w = WindowOpacityWidget()
+        titlebar_w = ShowTitleBarStartupWidget()
+        rmb_w = RightClickDragMoveWidget()
+        bilinear_w = BilinearSamplingWidget()
+        color_w = CanvasColorWidget(view=parent)
+        if hasattr(parent, 'apply_appearance_settings'):
+            for w in (theme_w, opacity_w, titlebar_w, bilinear_w):
+                if hasattr(w, 'buttons'):
+                    for b in w.buttons.values():
+                        b.toggled.connect(lambda _: parent.apply_appearance_settings())
+                elif hasattr(w, 'input'):
+                    if isinstance(w.input, QtWidgets.QSpinBox):
+                        w.input.valueChanged.connect(lambda _: parent.apply_appearance_settings())
+                    elif isinstance(w.input, QtWidgets.QCheckBox):
+                        w.input.checkStateChanged.connect(lambda _: parent.apply_appearance_settings())
+        app_layout.addWidget(theme_w, 0, 0)
+        app_layout.addWidget(color_w, 0, 1)
+        app_layout.addWidget(opacity_w, 1, 0)
+        app_layout.addWidget(rmb_w, 1, 1)
+        app_layout.addWidget(titlebar_w, 2, 0)
+        app_layout.addWidget(bilinear_w, 2, 1)
+        tabs.addTab(appearance, '&Window && Appearance')
 
         # Videos & Playback
         videos = QtWidgets.QWidget()
@@ -272,6 +371,23 @@ class SettingsDialog(QtWidgets.QDialog):
         videos_layout.addWidget(VideoPauseOffscreenWidget(), 2, 0)
         videos_layout.addWidget(VideoMaxSimultaneousWidget(), 2, 1)
         tabs.addTab(videos, '&Videos')
+
+        # Images & Items
+        items = QtWidgets.QWidget()
+        items_layout = QtWidgets.QGridLayout()
+        items.setLayout(items_layout)
+        items_layout.addWidget(ImageStorageFormatWidget(), 0, 0)
+        items_layout.addWidget(AllocationLimitWidget(), 0, 1)
+        items_layout.addWidget(ArrangeGapWidget(), 1, 0)
+        items_layout.addWidget(ArrangeDefaultWidget(), 1, 1)
+        tabs.addTab(items, '&Images && Items')
+
+        # Miscellaneous
+        misc = QtWidgets.QWidget()
+        misc_layout = QtWidgets.QGridLayout()
+        misc.setLayout(misc_layout)
+        misc_layout.addWidget(ConfirmCloseUnsavedWidget(), 0, 0)
+        tabs.addTab(misc, '&Miscellaneous')
 
         layout = QtWidgets.QVBoxLayout()
         self.setLayout(layout)

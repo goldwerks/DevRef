@@ -1,21 +1,23 @@
-# This file is part of BeeRef.
+# This file is part of DevRef (forked from BeeRef).
 #
-# BeeRef is free software: you can redistribute it and/or modify
+# DevRef is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
 #
-# BeeRef is distributed in the hope that it will be useful,
+# DevRef is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
-# along with BeeRef.  If not, see <https://www.gnu.org/licenses/>.
+# along with DevRef.  If not, see <https://www.gnu.org/licenses/>.
 
 MENU_SEPARATOR = 0
 
 menu_structure = [
+    'command_palette',
+    MENU_SEPARATOR,
     {
         'menu': '&File',
         'items': [
@@ -28,10 +30,56 @@ menu_structure = [
             MENU_SEPARATOR,
             'save',
             'save_as',
+            MENU_SEPARATOR,
             'export_scene',
             'export_images',
+            'export_selected_images',
             MENU_SEPARATOR,
             'quit',
+        ],
+    },
+    {
+        'menu': '&Mode / Window',
+        'items': [
+            'always_on_top',
+            'always_on_bottom',
+            'transparent_to_mouse',
+            MENU_SEPARATOR,
+            'lock_window',
+            'lock_canvas',
+            MENU_SEPARATOR,
+            'preset_dark',
+            'preset_light',
+            'preset_glass',
+            MENU_SEPARATOR,
+            'window_opacity_up',
+            'window_opacity_down',
+            MENU_SEPARATOR,
+            'show_titlebar',
+            'show_menubar',
+            'show_scrollbars',
+            'fullscreen',
+            'maximize_window',
+            'minimize_window',
+            'move_window',
+        ],
+    },
+    {
+        'menu': '&Canvas && View',
+        'items': [
+            'fit_scene',
+            'fit_selection',
+            'reset_zoom',
+            MENU_SEPARATOR,
+            'pack_all_and_optimize',
+            'lock_canvas',
+        ],
+    },
+    {
+        'menu': '&Insert',
+        'items': [
+            'insert_images',
+            'insert_text',
         ],
     },
     {
@@ -46,6 +94,7 @@ menu_structure = [
             'cut',
             'copy',
             'paste',
+            'duplicate',
             'delete',
             MENU_SEPARATOR,
             'raise_to_top',
@@ -53,66 +102,43 @@ menu_structure = [
         ],
     },
     {
-        'menu': '&View',
+        'menu': '&Align && Pack',
         'items': [
-            'fit_scene',
-            'fit_selection',
+            'arrange_optimal',
+            'pack_all_and_optimize',
+            'arrange_horizontal',
+            'arrange_vertical',
+            'arrange_square',
             MENU_SEPARATOR,
-            'fullscreen',
-            'always_on_top',
-            'show_scrollbars',
-            'show_menubar',
-            'show_titlebar',
+            'align_left',
+            'align_right',
+            'align_top',
+            'align_bottom',
             MENU_SEPARATOR,
-            'move_window',
+            'normalize_size',
+            'normalize_height',
+            'normalize_width',
         ],
     },
     {
-        'menu': '&Insert',
-        'items': [
-            'insert_images',
-            'insert_text',
-        ],
-    },
-    {
-        'menu': '&Transform',
+        'menu': '&Images && Transform',
         'items': [
             'crop',
             'flip_horizontally',
             'flip_vertically',
+            MENU_SEPARATOR,
+            'grayscale',
+            'bilinear_sampling',
+            'change_opacity',
+            MENU_SEPARATOR,
+            'sample_color',
+            'show_color_gamut',
             MENU_SEPARATOR,
             'reset_scale',
             'reset_rotation',
             'reset_flip',
             'reset_crop',
             'reset_transforms',
-        ],
-    },
-    {
-        'menu': '&Normalize',
-        'items': [
-            'normalize_height',
-            'normalize_width',
-            'normalize_size',
-        ],
-    },
-    {
-        'menu': '&Arrange',
-        'items': [
-            'arrange_optimal',
-            'arrange_horizontal',
-            'arrange_vertical',
-            'arrange_square',
-        ],
-    },
-    {
-        'menu': '&Images',
-        'items': [
-            'change_opacity',
-            'grayscale',
-            MENU_SEPARATOR,
-            'show_color_gamut',
-            'sample_color',
         ],
     },
     {

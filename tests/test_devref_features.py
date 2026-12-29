@@ -297,3 +297,91 @@ def test_pureref_pur_save_and_load_roundtrip(qapp, tmp_path):
 
     scene.clear()
     scene2.clear()
+
+
+def test_pureref_shortcuts_modes_and_alignment(qapp):
+    from beeref.actions.actions import actions
+    from beeref.view import BeeGraphicsView
+    from beeref.widgets.command_palette import CommandPaletteDialog
+
+    # 1. Ensure zero duplicate default shortcuts across the entire PureRef keymap
+    seen_shortcuts = {}
+    for act in actions.values():
+        if act.id.startswith('recent_files_'):
+            continue
+        for sc in act.shortcuts:
+            norm = QtGui.QKeySequence(sc).toString()
+            assert norm not in seen_shortcuts, (
+                f'Duplicate shortcut {sc} ({norm}) on {act.id} and {seen_shortcuts[norm]}'
+            )
+            seen_shortcuts[norm] = act.id
+
+    # 2. Verify core PureRef bindings match PureRef 1:1
+    assert 'Ctrl+L' in actions['open'].shortcuts
+    assert 'Ctrl+K' in actions['new_scene'].shortcuts
+    assert 'Ctrl+N' in actions['insert_text'].shortcuts
+    assert 'Ctrl+U' in actions['settings'].shortcuts
+    assert 'Ctrl+Shift+P' in actions['command_palette'].shortcuts
+    assert 'Ctrl+O' in actions['fit_scene'].shortcuts
+    assert 'Ctrl+P' in actions['arrange_optimal'].shortcuts
+    assert 'Ctrl+Alt+P' in actions['pack_all_and_optimize'].shortcuts
+    assert 'Ctrl+D' in actions['duplicate'].shortcuts
+    assert 'Ctrl+T' in actions['transparent_to_mouse'].shortcuts
+    assert 'Ctrl+Shift+A' in actions['always_on_top'].shortcuts
+    assert 'Ctrl+W' in actions['lock_window'].shortcuts
+    assert 'Ctrl+R' in actions['lock_canvas'].shortcuts
+    assert 'Alt+G' in actions['grayscale'].shortcuts
+    assert 'Alt+T' in actions['bilinear_sampling'].shortcuts
+    assert 'Alt+1' in actions['preset_dark'].shortcuts
+    assert 'Alt+3' in actions['preset_glass'].shortcuts
+
+    # 3. Test PureRef Align, Duplicate, Lock Canvas, Presets & Command Palette on BeeGraphicsView
+    win = QtWidgets.QMainWindow()
+    view = BeeGraphicsView(qapp, win)
+
+    a = BeePixmapItem(_make_solid_image(100, 80, (200, 50, 50, 255)), filename='a.png')
+    b = BeePixmapItem(_make_solid_image(120, 60, (50, 200, 50, 255)), filename='b.png')
+    a.setPos(50.0, 100.0)
+    b.setPos(250.0, 220.0)
+    view.scene.addItem(a)
+    view.scene.addItem(b)
+    a.setSelected(True)
+    b.setSelected(True)
+
+    # Align Left (Ctrl+Left)
+    view.on_action_align_left()
+    assert pytest.approx(a.pos().x(), abs=0.5) == 50.0
+    assert pytest.approx(b.pos().x(), abs=0.5) == 50.0
+
+    # Align Top (Ctrl+Up)
+    view.on_action_align_top()
+    assert pytest.approx(a.pos().y(), abs=0.5) == 100.0
+    assert pytest.approx(b.pos().y(), abs=0.5) == 100.0
+
+    # Duplicate (Ctrl+D)
+    view.on_action_duplicate()
+    user_items = [i for i in view.scene.items() if hasattr(i, 'save_id')]
+    assert len(user_items) == 4
+
+    # Lock Canvas (Ctrl+R) blocks deletion
+    view.on_action_lock_canvas(True)
+    assert view.scene.canvas_locked is True
+    view.on_action_delete_items()
+    assert len([i for i in view.scene.items() if hasattr(i, 'save_id')]) == 4
+    view.on_action_lock_canvas(False)
+
+    # Theme presets (Alt+3 Glass, Alt+1 Dark)
+    view.on_action_preset_glass()
+    assert view.settings.valueOrDefault('View/theme_preset') == 'glass'
+    assert view.settings.valueOrDefault('View/window_opacity') == 78
+    view.on_action_preset_dark()
+    assert view.settings.valueOrDefault('View/theme_preset') == 'dark'
+    assert view.settings.valueOrDefault('View/window_opacity') == 100
+
+    # Command Palette (Ctrl+Shift+P)
+    palette = CommandPaletteDialog(view)
+    palette._filter_items('pack')
+    assert palette.list_widget.count() >= 1
+    palette.close()
+
+    view.scene.clear()

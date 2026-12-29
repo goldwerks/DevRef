@@ -61,7 +61,10 @@ class ActionsMixin:
         checked = actiondef.checked
         qaction.setChecked(checked)
         if settings_key:
-            val = self.settings.value(settings_key, checked, type=bool)
+            if settings_key in self.settings.FIELDS:
+                val = self.settings.valueOrDefault(settings_key)
+            else:
+                val = self.settings.value(settings_key, checked, type=bool)
             qaction.setChecked(val)
             self._post_create_functions.append((callback, val))
             qaction.toggled.connect(

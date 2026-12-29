@@ -283,13 +283,19 @@ class ImagesToDirectoryExporter(ExporterBase):
     not auto-detected by file extension.
     """
 
-    def __init__(self, scene, dirname):
+    def __init__(self, scene, dirname, selected_only=False):
         self.scene = scene
         self.dirname = dirname
-        self.items = (
-            list(self.scene.items_by_type(BeePixmapItem.TYPE))
-            + list(self.scene.items_by_type('video'))
-        )
+        if selected_only:
+            self.items = [
+                it for it in self.scene.selectedItems(user_only=True)
+                if getattr(it, 'TYPE', None) in (BeePixmapItem.TYPE, 'video')
+            ]
+        else:
+            self.items = (
+                list(self.scene.items_by_type(BeePixmapItem.TYPE))
+                + list(self.scene.items_by_type('video'))
+            )
         self.max_save_id = 0
         for item in self.items:
             if item.save_id:

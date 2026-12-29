@@ -170,6 +170,32 @@ class BeeSettings(QtCore.QSettings):
             'default': True,
             'cast': _cast_bool,
         },
+        'View/theme_preset': {
+            'default': 'dark',
+            'validate': lambda x: x in ('dark', 'light', 'glass'),
+        },
+        'View/canvas_color': {
+            'default': '#282828',
+            'cast': str,
+            'validate': lambda x: isinstance(x, str) and len(x) in (4, 7) and x.startswith('#'),
+        },
+        'View/window_opacity': {
+            'default': 100,
+            'cast': int,
+            'validate': lambda x: 15 <= x <= 100,
+        },
+        'View/show_titlebar': {
+            'default': False,
+            'cast': _cast_bool,
+        },
+        'Window/right_click_drag_move': {
+            'default': True,
+            'cast': _cast_bool,
+        },
+        'Items/bilinear_sampling': {
+            'default': True,
+            'cast': _cast_bool,
+        },
     }
 
     def __init__(self):

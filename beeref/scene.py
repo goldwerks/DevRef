@@ -51,6 +51,7 @@ class BeeGraphicsScene(QtWidgets.QGraphicsScene):
         self.items_to_add = Queue()
         self.edit_item = None
         self.crop_item = None
+        self.canvas_locked = False
         self.settings = BeeSettings()
         self.clear()
         self._clear_ongoing = False
@@ -68,7 +69,23 @@ class BeeGraphicsScene(QtWidgets.QGraphicsScene):
 
     def addItem(self, item):
         logger.debug(f'Adding item {item}')
+        if hasattr(item, 'save_id'):
+            item.setFlag(
+                QtWidgets.QGraphicsItem.GraphicsItemFlag.ItemIsMovable,
+                not self.canvas_locked,
+            )
         super().addItem(item)
+
+    def set_canvas_locked(self, locked):
+        self.canvas_locked = bool(locked)
+        if self.canvas_locked:
+            self.cancel_active_modes()
+        for item in self.items():
+            if hasattr(item, 'save_id') or item is self.multi_select_item:
+                item.setFlag(
+                    QtWidgets.QGraphicsItem.GraphicsItemFlag.ItemIsMovable,
+                    not self.canvas_locked,
+                )
 
     def removeItem(self, item):
         logger.debug(f'Removing item {item}')
@@ -273,6 +290,51 @@ class BeeGraphicsScene(QtWidgets.QGraphicsScene):
 
         self.undo_stack.push(commands.ArrangeItems(self, items, positions))
 
+    def duplicate_selected(self, offset=QtCore.QPointF(24.0, 24.0)):
+        """Duplicate selected items with a slight PureRef-style offset."""
+        if self.canvas_locked:
+            return
+        selected = self.selectedItems(user_only=True)
+        if not selected:
+            return
+        self.cancel_active_modes()
+        copies = []
+        for item in selected:
+            copy = item.create_copy()
+            copy.setPos(item.pos() + offset)
+            copies.append(copy)
+        self.undo_stack.push(commands.InsertItems(self, copies))
+
+    def align_items(self, edge):
+        """Align selected items to 'left', 'right', 'top', or 'bottom'."""
+        if self.canvas_locked:
+            return
+        self.cancel_active_modes()
+        items = self.selectedItems(user_only=True)
+        if len(items) < 2:
+            return
+
+        rects = [(item, self.itemsBoundingRect(items=[item])) for item in items]
+        positions = []
+        if edge == 'left':
+            target_x = min(r.left() for _, r in rects)
+            positions = [QtCore.QPointF(target_x, r.top()) for _, r in rects]
+        elif edge == 'right':
+            target_x = max(r.right() for _, r in rects)
+            positions = [QtCore.QPointF(target_x - r.width(), r.top()) for _, r in rects]
+        elif edge == 'top':
+            target_y = min(r.top() for _, r in rects)
+            positions = [QtCore.QPointF(r.left(), target_y) for _, r in rects]
+        elif edge == 'bottom':
+            target_y = max(r.bottom() for _, r in rects)
+            positions = [QtCore.QPointF(r.left(), target_y - r.height()) for _, r in rects]
+        else:
+            return
+
+        self.undo_stack.push(
+            commands.ArrangeItems(self, [it for it, _ in rects], positions)
+        )
+
     def arrange_square(self):
         self.cancel_active_modes()
         max_width = 0
@@ -381,9 +443,20 @@ class BeeGraphicsScene(QtWidgets.QGraphicsScene):
             return
 
         if event.button() == Qt.MouseButton.LeftButton:
+            if self.canvas_locked:
+                return
             self.event_start = event.scenePos()
             item_at_pos = self.itemAt(
                 event.scenePos(), self.views()[0].transform())
+
+            # PureRef supports Shift + Left-Click (as well as Ctrl + Left-Click)
+            # to add/toggle items in a multi-selection.
+            if (event.modifiers() == Qt.KeyboardModifier.ShiftModifier
+                    and item_at_pos is not None
+                    and hasattr(item_at_pos, 'save_id')):
+                item_at_pos.setSelected(not item_at_pos.isSelected())
+                event.accept()
+                return
 
             if self.edit_item:
                 if item_at_pos != self.edit_item:

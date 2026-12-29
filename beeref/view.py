@@ -70,6 +70,11 @@ class BeeGraphicsView(MainControlsMixin,
         self.filename = None
         self.previous_transform = None
         self.active_mode = None
+        self.window_locked = False
+        self.transparent_to_mouse = False
+        self._space_held = False
+        self._space_panned = False
+        self._click_through_banner = None
 
         self.scene = BeeGraphicsScene(self.undo_stack)
         self.scene.changed.connect(self.on_scene_changed)
@@ -82,6 +87,7 @@ class BeeGraphicsView(MainControlsMixin,
         self.build_menu_and_actions()
         self.control_target = self
         self.init_main_controls(main_window=parent)
+        self.apply_appearance_settings()
 
         # Load files given via command line
         if commandline_args.filenames:
@@ -239,11 +245,181 @@ class BeeGraphicsView(MainControlsMixin,
             self.parent.showNormal()
 
     def on_action_always_on_top(self, checked):
+        if checked and actions['always_on_bottom'].qaction.isChecked():
+            actions['always_on_bottom'].qaction.blockSignals(True)
+            actions['always_on_bottom'].qaction.setChecked(False)
+            actions['always_on_bottom'].qaction.blockSignals(False)
+            self.parent.setWindowFlag(
+                Qt.WindowType.WindowStaysOnBottomHint, on=False)
         self.parent.setWindowFlag(
             Qt.WindowType.WindowStaysOnTopHint, on=checked)
         self.parent.destroy()
         self.parent.create()
         self.parent.show()
+        if self.transparent_to_mouse and hasattr(self.parent, 'set_windows_click_through'):
+            self.parent.set_windows_click_through(True)
+
+    def on_action_always_on_bottom(self, checked):
+        if checked and actions['always_on_top'].qaction.isChecked():
+            actions['always_on_top'].qaction.blockSignals(True)
+            actions['always_on_top'].qaction.setChecked(False)
+            actions['always_on_top'].qaction.blockSignals(False)
+            self.parent.setWindowFlag(
+                Qt.WindowType.WindowStaysOnTopHint, on=False)
+        self.parent.setWindowFlag(
+            Qt.WindowType.WindowStaysOnBottomHint, on=checked)
+        self.parent.destroy()
+        self.parent.create()
+        self.parent.show()
+
+    def on_action_transparent_to_mouse(self, checked):
+        self.transparent_to_mouse = bool(checked)
+        if checked:
+            if not actions['always_on_top'].qaction.isChecked():
+                actions['always_on_top'].qaction.setChecked(True)
+            if self.parent.windowOpacity() > 0.92:
+                self.parent.setWindowOpacity(0.82)
+            if hasattr(self.parent, 'set_windows_click_through'):
+                self.parent.set_windows_click_through(True)
+            self._show_click_through_banner(True)
+        else:
+            if hasattr(self.parent, 'set_windows_click_through'):
+                self.parent.set_windows_click_through(False)
+            self.apply_appearance_settings()
+            self._show_click_through_banner(False)
+
+    def _show_click_through_banner(self, visible):
+        if visible:
+            if self._click_through_banner is None:
+                lbl = QtWidgets.QLabel(
+                    'Click-Through Mode Active — Focus DevRef in Taskbar & press Ctrl+T (or Esc) to exit',
+                    self,
+                )
+                lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                lbl.setStyleSheet(
+                    'background-color: rgba(20, 24, 28, 215); color: #74eae7; '
+                    'border: 1px solid #53a7a5; border-radius: 5px; '
+                    'padding: 5px 12px; font-weight: bold; font-size: 11px;'
+                )
+                lbl.adjustSize()
+                self._click_through_banner = lbl
+            x = max(8, (self.width() - self._click_through_banner.width()) // 2)
+            self._click_through_banner.move(x, 8)
+            self._click_through_banner.show()
+        elif self._click_through_banner is not None:
+            self._click_through_banner.hide()
+
+    def on_action_lock_window(self, checked):
+        self.window_locked = bool(checked)
+        msg = 'Window position & size locked (Ctrl+W)' if checked else 'Window unlocked'
+        widgets.BeeNotification(self, msg)
+
+    def on_action_lock_canvas(self, checked):
+        self.scene.set_canvas_locked(checked)
+        msg = 'Canvas items locked (Ctrl+R)' if checked else 'Canvas unlocked'
+        widgets.BeeNotification(self, msg)
+
+    def on_action_minimize_window(self):
+        self.parent.showMinimized()
+
+    def on_action_maximize_window(self):
+        if self.parent.isMaximized():
+            self.parent.showNormal()
+        else:
+            self.parent.showMaximized()
+        if hasattr(self.parent, 'update_frameless_border_style'):
+            self.parent.update_frameless_border_style()
+
+    def apply_appearance_settings(self, use_custom_color=False):
+        preset_name = self.settings.valueOrDefault('View/theme_preset')
+        preset = constants.THEME_PRESETS.get(preset_name, constants.THEME_PRESETS['dark'])
+        if use_custom_color or self.settings.value_changed('View/canvas_color'):
+            canvas_qcolor = QtGui.QColor(self.settings.valueOrDefault('View/canvas_color'))
+        else:
+            canvas_qcolor = QtGui.QColor(*preset['canvas'])
+        self.setBackgroundBrush(QtGui.QBrush(canvas_qcolor))
+        if hasattr(self, 'welcome_overlay'):
+            pal = self.welcome_overlay.palette()
+            pal.setColor(QtGui.QPalette.ColorRole.Window, canvas_qcolor)
+            pal.setColor(
+                QtGui.QPalette.ColorRole.WindowText,
+                QtGui.QColor(*preset['text']),
+            )
+            self.welcome_overlay.setPalette(pal)
+
+        opacity_pct = self.settings.valueOrDefault('View/window_opacity')
+        if not self.transparent_to_mouse:
+            self.parent.setWindowOpacity(max(0.15, min(1.0, opacity_pct / 100.0)))
+        if hasattr(self.parent, 'update_frameless_border_style'):
+            self.parent.update_frameless_border_style()
+        self.viewport().update()
+
+    def _apply_theme_preset(self, preset_name):
+        preset = constants.THEME_PRESETS[preset_name]
+        self.settings.setValue('View/theme_preset', preset_name)
+        hex_col = QtGui.QColor(*preset['canvas']).name()
+        self.settings.setValue('View/canvas_color', hex_col)
+        self.settings.setValue('View/window_opacity', preset['opacity'])
+        self.apply_appearance_settings(use_custom_color=True)
+        widgets.BeeNotification(self, f'Theme Preset: {preset_name.capitalize()}')
+
+    def on_action_preset_dark(self):
+        self._apply_theme_preset('dark')
+
+    def on_action_preset_light(self):
+        self._apply_theme_preset('light')
+
+    def on_action_preset_glass(self):
+        self._apply_theme_preset('glass')
+
+    def on_action_window_opacity_up(self):
+        cur = self.settings.valueOrDefault('View/window_opacity')
+        new_val = min(100, cur + 10)
+        self.settings.setValue('View/window_opacity', new_val)
+        self.parent.setWindowOpacity(new_val / 100.0)
+        widgets.BeeNotification(self, f'Window Opacity: {new_val}%')
+
+    def on_action_window_opacity_down(self):
+        cur = self.settings.valueOrDefault('View/window_opacity')
+        new_val = max(15, cur - 10)
+        self.settings.setValue('View/window_opacity', new_val)
+        self.parent.setWindowOpacity(new_val / 100.0)
+        widgets.BeeNotification(self, f'Window Opacity: {new_val}%')
+
+    def on_action_command_palette(self):
+        widgets.command_palette.CommandPaletteDialog(self)
+
+    def on_action_bilinear_sampling(self, checked):
+        self.settings.setValue('Items/bilinear_sampling', bool(checked))
+        self.viewport().update()
+
+    def on_action_reset_zoom(self):
+        center_scene = self.mapToScene(self.get_view_center())
+        self.setTransform(QtGui.QTransform())
+        self.recalc_scene_rect()
+        self.centerOn(center_scene)
+
+    def on_action_pack_all_and_optimize(self):
+        if self.scene.canvas_locked or not self.scene.items():
+            return
+        self.scene.select_all_items()
+        self.scene.arrange_optimal()
+        self.on_action_fit_scene()
+
+    def on_action_align_left(self):
+        self.scene.align_items('left')
+
+    def on_action_align_right(self):
+        self.scene.align_items('right')
+
+    def on_action_align_top(self):
+        self.scene.align_items('top')
+
+    def on_action_align_bottom(self):
+        self.scene.align_items('bottom')
+
+    def on_action_duplicate(self):
+        self.scene.duplicate_selected()
 
     def on_action_show_scrollbars(self, checked):
         if checked:
@@ -264,11 +440,14 @@ class BeeGraphicsView(MainControlsMixin,
             self.parent.setMenuBar(None)
 
     def on_action_show_titlebar(self, checked):
+        self.settings.setValue('View/show_titlebar', bool(checked))
         self.parent.setWindowFlag(
             Qt.WindowType.FramelessWindowHint, on=not checked)
         self.parent.destroy()
         self.parent.create()
         self.parent.show()
+        if hasattr(self.parent, 'update_frameless_border_style'):
+            self.parent.update_frameless_border_style()
 
     def on_action_move_window(self):
         if self.welcome_overlay.isHidden():
@@ -290,9 +469,20 @@ class BeeGraphicsView(MainControlsMixin,
         self.scene.select_all_items()
 
     def on_action_deselect_all(self):
+        if self.transparent_to_mouse:
+            actions['transparent_to_mouse'].qaction.setChecked(False)
+            return
+        if self.active_mode == self.SAMPLE_COLOR_MODE:
+            self.cancel_sample_color_mode()
+            return
+        if self.scene.crop_item or self.scene.edit_item:
+            self.cancel_active_modes()
+            return
         self.scene.deselect_all_items()
 
     def on_action_delete_items(self):
+        if self.scene.canvas_locked:
+            return
         logger.debug('Deleting items...')
         self.cancel_active_modes()
         self.undo_stack.push(
@@ -555,18 +745,20 @@ class BeeGraphicsView(MainControlsMixin,
                 'Problem writing file',
                 f'<p>Problem writing file {filename}</p><p>{err_msg}</p>')
 
-    def on_action_export_images(self):
+    def on_action_export_images(self, selected_only=False):
         directory = os.path.dirname(self.filename) if self.filename else None
+        caption = 'Export Selected Images' if selected_only else 'Export All Images'
         directory = QtWidgets.QFileDialog.getExistingDirectory(
             parent=self,
-            caption='Export Images',
+            caption=caption,
             directory=directory)
 
         if not directory:
             return
 
         logger.debug(f'Got export directory {directory}')
-        self.exporter = ImagesToDirectoryExporter(self.scene, directory)
+        self.exporter = ImagesToDirectoryExporter(
+            self.scene, directory, selected_only=selected_only)
         self.worker = fileio.ThreadedIO(self.exporter.export)
         self.worker.user_input_required.connect(
             self.on_export_images_file_exists)
@@ -576,6 +768,9 @@ class BeeGraphicsView(MainControlsMixin,
             worker=self.worker,
             parent=self)
         self.worker.start()
+
+    def on_action_export_selected_images(self):
+        self.on_action_export_images(selected_only=True)
 
     def on_export_images_file_exists(self, filename):
         dlg = widgets.ExportImagesFileExistsDialog(self, filename)
@@ -929,6 +1124,16 @@ class BeeGraphicsView(MainControlsMixin,
             event.accept()
             return
 
+        # PureRef Spacebar + Left-Click Drag pans canvas anywhere!
+        if (self._space_held
+                and event.button() == Qt.MouseButton.LeftButton):
+            self._space_panned = True
+            self.active_mode = self.PAN_MODE
+            self.event_start = event.position()
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
+
         action, inverted = self.keyboard_settings.mouse_action_for_event(event)
 
         if action == 'zoom':
@@ -1002,6 +1207,9 @@ class BeeGraphicsView(MainControlsMixin,
         super().resizeEvent(event)
         self.recalc_scene_rect()
         self.welcome_overlay.resize(self.size())
+        if self._click_through_banner is not None and self._click_through_banner.isVisible():
+            x = max(8, (self.width() - self._click_through_banner.width()) // 2)
+            self._click_through_banner.move(x, 8)
 
     def _selected_videos(self):
         return [
@@ -1048,4 +1256,29 @@ class BeeGraphicsView(MainControlsMixin,
             self.cancel_sample_color_mode()
             event.accept()
             return
+        if (event.key() == Qt.Key.Key_Space
+                and event.modifiers() == Qt.KeyboardModifier.NoModifier
+                and not self.scene.edit_item):
+            if not event.isAutoRepeat():
+                self._space_held = True
+                self._space_panned = False
+                self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
+            event.accept()
+            return
         super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event):
+        if (event.key() == Qt.Key.Key_Space
+                and not event.isAutoRepeat()
+                and self._space_held):
+            was_panned = self._space_panned
+            self._space_held = False
+            self._space_panned = False
+            if self.active_mode != self.PAN_MODE:
+                self.viewport().unsetCursor()
+            # Tapping Space without panning toggles Play/Pause on selected videos!
+            if not was_panned and self.scene.has_video_selection():
+                self.on_action_video_play_pause()
+            event.accept()
+            return
+        super().keyReleaseEvent(event)

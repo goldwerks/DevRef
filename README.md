@@ -23,21 +23,31 @@ Drop videos right alongside static reference images on the infinite canvas:
 
 ---
 
-## ⌨️ Key Controls & Shortcuts
+## ⌨️ PureRef-Compatible Controls & Shortcuts
 
 | Action | Shortcut / Mouse |
 | --- | --- |
-| **Insert Images or Videos** | Drag & drop files, `Ctrl+V`, or `Ctrl+I` |
-| **Open Board (`.devref`, `.bee`, `.pur`)** | `Ctrl+O` or drag & drop board file |
-| **Save / Save As (`.devref`, `.bee`, `.pur`)** | `Ctrl+S` / `Ctrl+Shift+S` |
-| **Pan / Zoom Canvas** | Middle-Mouse Drag / Scroll Wheel |
-| **Play / Pause Selected Video** | `Space` (or click `▶ / ⏸` on video HUD) |
-| **Step Video Frame Backward / Forward** | `,` / `.` (or click `<` / `>` on video HUD) |
-| **Mute / Unmute Selected Video** | `M` |
-| **Cycle Video Speed (`0.25x`..`2.0x`)** | `]` (faster) / `[` (slower) or click speed pill |
-| **Crop / Flip H / Flip V / Grayscale** | `Shift+C` / `H` / `V` / `G` |
-| **Sample Color from Image or Video Frame** | `S` |
-| **Always On Top / Frameless Window** | Right-click → `View → Always On Top` / `Show Title Bar` |
+| **Move Window / Context Menu** | **Right-Click + Drag** anywhere / Quick **Right-Click** |
+| **Pan / Zoom Canvas** | **Middle-Mouse Drag** or **`Space` + Left Drag** / **Scroll Wheel** |
+| **Command Palette** | `Ctrl+Shift+P` |
+| **New Scene / Open Board (`.pur`, `.devref`, `.bee`)** | `Ctrl+K` / `Ctrl+L` (or drag & drop board) |
+| **Insert Images or Videos / New Note** | `Ctrl+I` (or drag & drop from browser/disk) / `Ctrl+N` |
+| **Save / Save As (`.devref`, `.pur`, `.bee`)** | `Ctrl+S` / `Ctrl+Shift+S` |
+| **Export Scene / All Images / Selected Images** | `Ctrl+E` / `Ctrl+Alt+I` / `Ctrl+Shift+I` |
+| **Duplicate / Select Multiple / Clear Selection** | `Ctrl+D` / `Shift+Click` (or `Ctrl+Click`) / `Esc` |
+| **Optimize Canvas / Focus Selection / 100% Zoom** | `Ctrl+O` / `Shift+Z` (or Double-Click) / `Ctrl+Shift+G` |
+| **Arrange Optimal / Pack All & Optimize / By Name** | `Ctrl+P` / `Ctrl+Alt+P` / `Ctrl+Alt+N` |
+| **Align Left / Right / Top / Bottom** | `Ctrl+Left` / `Ctrl+Right` / `Ctrl+Up` / `Ctrl+Down` |
+| **Always On Top / Always On Bottom** | `Ctrl+Shift+A` / `Ctrl+Shift+B` |
+| **Transparent to Mouse (Click-Through Overlay)** | `Ctrl+T` *(Focus in Taskbar + `Ctrl+T` to exit)* |
+| **Lock Window / Lock Canvas / Toggle Title Bar** | `Ctrl+W` / `Ctrl+R` / `Ctrl+B` *(borderless by default)* |
+| **Theme Presets: Dark / Light / Glass** | `Alt+1` / `Alt+2` / `Alt+3` |
+| **Window Opacity Up / Down** | `Ctrl+=` / `Ctrl+-` |
+| **Crop / Reset Crop / Reset Transform** | `C` / `Ctrl+Shift+C` / `Ctrl+Shift+T` |
+| **Flip H / Flip V / Grayscale / Smooth Bilinear** | `Alt+H` (`H`) / `Alt+V` (`V`) / `Alt+G` (`G`) / `Alt+T` |
+| **Sample Color (Eyedropper)** | `S` |
+| **Settings / Keyboard & Mouse** | `Ctrl+U` / `Ctrl+Shift+U` |
+| **Video Play/Pause / Step Frame / Mute / Speed** | `Space` (tap) / `,` & `.` / `M` / `[` & `]` |
 
 ---
 

@@ -37,11 +37,15 @@ class MainControlsMixin:
 
     def init_main_controls(self, main_window):
         self.main_window = main_window
-        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
         self.customContextMenuRequested.connect(
             self.control_target.on_context_menu)
         self.setAcceptDrops(True)
+        self.setMouseTracking(True)
         self.movewin_active = False
+        self._rmb_press_global = None
+        self._rmb_dragging_window = False
+        self._edge_resize_cursor_active = False
 
     def on_action_movewin_mode(self):
         if self.movewin_active:
@@ -131,26 +135,97 @@ class MainControlsMixin:
             event.accept()
             return True
 
+        if (event.button() == Qt.MouseButton.LeftButton
+                and self.main_window is not None
+                and hasattr(self.main_window, 'get_frameless_resize_edges')):
+            gpos = self.mapToGlobal(event.position()).toPoint()
+            edges, _ = self.main_window.get_frameless_resize_edges(gpos)
+            if edges and self.main_window.windowHandle() is not None:
+                self.main_window.windowHandle().startSystemResize(edges)
+                event.accept()
+                return True
+
+        if event.button() == Qt.MouseButton.RightButton:
+            self._rmb_press_global = self.mapToGlobal(event.position())
+            self._rmb_dragging_window = False
+            event.accept()
+            return True
+
         action, inverted =\
             self.control_target.keyboard_settings.mouse_action_for_event(event)
         if action == 'movewindow':
-            self.enter_movewin_mode()
+            if not getattr(self.control_target, 'window_locked', False):
+                self.enter_movewin_mode()
             event.accept()
             return True
 
     def mouseMoveEventMainControls(self, event):
         if self.movewin_active:
-            pos = self.mapToGlobal(event.position())
-            delta = pos - self.event_start
-            self.event_start = pos
-            self.main_window.move(self.main_window.x() + int(delta.x()),
-                                  self.main_window.y() + int(delta.y()))
+            if not getattr(self.control_target, 'window_locked', False):
+                pos = self.mapToGlobal(event.position())
+                delta = pos - self.event_start
+                self.event_start = pos
+                self.main_window.move(self.main_window.x() + int(delta.x()),
+                                      self.main_window.y() + int(delta.y()))
             event.accept()
             return True
+
+        if (self._rmb_press_global is not None
+                and (event.buttons() & Qt.MouseButton.RightButton)):
+            pos = self.mapToGlobal(event.position())
+            rmb_drag_enabled = self.control_target.settings.valueOrDefault(
+                'Window/right_click_drag_move')
+            win_locked = getattr(self.control_target, 'window_locked', False)
+            if rmb_drag_enabled and not win_locked:
+                if (self._rmb_dragging_window
+                        or (pos - self._rmb_press_global).manhattanLength() > 5):
+                    if not self._rmb_dragging_window:
+                        self._rmb_dragging_window = True
+                        self.viewport_or_self.setCursor(Qt.CursorShape.SizeAllCursor)
+                    delta = pos - self._rmb_press_global
+                    self._rmb_press_global = pos
+                    if self.main_window is not None:
+                        self.main_window.move(
+                            self.main_window.x() + int(delta.x()),
+                            self.main_window.y() + int(delta.y()),
+                        )
+                    event.accept()
+                    return True
+
+        if (event.buttons() == Qt.MouseButton.NoButton
+                and self.main_window is not None
+                and hasattr(self.main_window, 'get_frameless_resize_edges')):
+            gpos = self.mapToGlobal(event.position()).toPoint()
+            edges, cursor = self.main_window.get_frameless_resize_edges(gpos)
+            if edges and cursor is not None:
+                self._edge_resize_cursor_active = True
+                self.viewport_or_self.setCursor(cursor)
+                return True
+            elif self._edge_resize_cursor_active:
+                self._edge_resize_cursor_active = False
+                self.viewport_or_self.unsetCursor()
 
     def mouseReleaseEventMainControls(self, event):
         if self.movewin_active:
             self.exit_movewin_mode()
+            event.accept()
+            return True
+
+        if event.button() == Qt.MouseButton.RightButton:
+            was_dragging = self._rmb_dragging_window
+            self._rmb_press_global = None
+            self._rmb_dragging_window = False
+            if was_dragging:
+                self.viewport_or_self.unsetCursor()
+            else:
+                local_pt = QtCore.QPoint(
+                    round(event.position().x()),
+                    round(event.position().y()),
+                )
+                # Map from self (which may be WelcomeOverlay) to control_target
+                global_pt = self.mapToGlobal(QtCore.QPointF(local_pt)).toPoint()
+                target_pt = self.control_target.mapFromGlobal(global_pt)
+                self.control_target.on_context_menu(target_pt)
             event.accept()
             return True
 

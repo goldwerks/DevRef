@@ -27,7 +27,8 @@ if sys.platform.startswith('win') and 'QT_MEDIA_BACKEND' not in os.environ:
     # automatically so MP4/MOV/WMV/AVI hardware decoding works out of the box.
     os.environ['QT_MEDIA_BACKEND'] = 'windows'
 
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
+from PyQt6.QtCore import Qt
 
 from beeref import constants
 from beeref.assets import BeeAssets
@@ -53,13 +54,16 @@ class BeeRefApplication(QtWidgets.QApplication):
 
 class BeeRefMainWindow(QtWidgets.QMainWindow):
 
+    RESIZE_BORDER = 7
+
     def __init__(self, app):
         super().__init__()
         app.setOrganizationName(constants.APPNAME)
         app.setApplicationName(constants.APPNAME)
         self.setWindowIcon(BeeAssets().logo)
+        self._click_through_active = False
         self.view = BeeGraphicsView(app, self)
-        default_window_size = QtCore.QSize(500, 300)
+        default_window_size = QtCore.QSize(780, 500)
         geom = self.view.settings.value('MainWindow/geometry')
         if geom is None:
             self.resize(default_window_size)
@@ -67,7 +71,77 @@ class BeeRefMainWindow(QtWidgets.QMainWindow):
             if not self.restoreGeometry(geom):
                 self.resize(default_window_size)
         self.setCentralWidget(self.view)
+        show_tb = self.view.settings.valueOrDefault('View/show_titlebar')
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, on=not show_tb)
+        from beeref.actions.actions import actions
+        if 'show_titlebar' in actions and actions['show_titlebar'].qaction:
+            qact = actions['show_titlebar'].qaction
+            qact.blockSignals(True)
+            qact.setChecked(show_tb)
+            qact.blockSignals(False)
+        self.update_frameless_border_style()
         self.show()
+
+    def update_frameless_border_style(self):
+        """Draw a subtle 1px PureRef-style border when frameless."""
+        frameless = bool(self.windowFlags() & Qt.WindowType.FramelessWindowHint)
+        if frameless and not self.isFullScreen() and not self.isMaximized():
+            preset = self.view.settings.valueOrDefault('View/theme_preset')
+            border_col = constants.THEME_PRESETS.get(preset, {}).get('border', '#383838')
+            self.setStyleSheet(f'BeeRefMainWindow {{ border: 1px solid {border_col}; }}')
+        else:
+            self.setStyleSheet('')
+
+    def set_windows_click_through(self, enabled):
+        """Toggle Qt6 WindowTransparentForInput so mouse clicks pass through
+        to apps underneath while keyboard shortcuts (Ctrl+T / Esc when focused
+        via Taskbar) turn click-through back off—matching PureRef's Ctrl+T mode.
+        """
+        self._click_through_active = bool(enabled)
+        self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, on=bool(enabled))
+        self.show()
+
+    def get_frameless_resize_edges(self, global_point):
+        """Return (Qt.Edge flags, CursorShape) when near an edge of a frameless window."""
+        if (not (self.windowFlags() & Qt.WindowType.FramelessWindowHint)
+                or self.isMaximized()
+                or self.isFullScreen()
+                or self._click_through_active
+                or getattr(self, 'view', None) is None
+                or getattr(self.view, 'window_locked', False)):
+            return Qt.Edge(0), None
+
+        local = self.mapFromGlobal(global_point)
+        x, y = local.x(), local.y()
+        w, h = self.width(), self.height()
+        b = self.RESIZE_BORDER
+        left = 0 <= x < b
+        right = (w - b) <= x <= w
+        top = 0 <= y < b
+        bottom = (h - b) <= y <= h
+
+        edges = Qt.Edge(0)
+        if left:
+            edges |= Qt.Edge.LeftEdge
+        elif right:
+            edges |= Qt.Edge.RightEdge
+        if top:
+            edges |= Qt.Edge.TopEdge
+        elif bottom:
+            edges |= Qt.Edge.BottomEdge
+
+        if not edges:
+            return edges, None
+
+        if (top and left) or (bottom and right):
+            cursor = Qt.CursorShape.SizeFDiagCursor
+        elif (top and right) or (bottom and left):
+            cursor = Qt.CursorShape.SizeBDiagCursor
+        elif left or right:
+            cursor = Qt.CursorShape.SizeHorCursor
+        else:
+            cursor = Qt.CursorShape.SizeVerCursor
+        return edges, cursor
 
     def closeEvent(self, event):
         geom = self.saveGeometry()

@@ -447,10 +447,9 @@ class BeePixmapItem(BeeItemMixin, QtWidgets.QGraphicsPixmapItem):
         painter.drawRect(rect)
 
     def paint(self, painter, option, widget):
-        if abs(painter.combinedTransform().m11()) < 2:
-            # We want image smoothing, but only for images where we
-            # are not zoomed in a lot. This is to ensure that for
-            # example icons and pixel sprites can be viewed correctly.
+        bilinear = self.settings.valueOrDefault('Items/bilinear_sampling')
+        if bilinear and abs(painter.combinedTransform().m11()) < 2:
+            # Smooth bilinear sampling unless zoomed into pixel level or toggled off via Alt+T
             painter.setRenderHint(painter.RenderHint.SmoothPixmapTransform)
 
         if self.crop_mode:
