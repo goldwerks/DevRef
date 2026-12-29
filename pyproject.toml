@@ -10,7 +10,7 @@ include = ["beeref*", "devref*"]
 
 [project]
 name = "DevRef"
-version = "0.6.0"
+version = "0.6.1"
 description = "Reference image & video board viewer with native MP4/GIF playback and PureRef (.pur) support"
 readme = "README.md"
 license = {file = "LICENSE"}

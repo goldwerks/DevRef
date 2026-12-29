@@ -385,3 +385,26 @@ def test_pureref_shortcuts_modes_and_alignment(qapp):
     palette.close()
 
     view.scene.clear()
+
+
+def test_custom_dark_titlebar_and_window_controls(qapp):
+    from beeref.__main__ import BeeRefMainWindow
+    from beeref.widgets.titlebar import DevRefTitleBar
+
+    BeeSettings().remove('View/show_titlebar')
+    win = BeeRefMainWindow(qapp)
+    assert hasattr(win, 'title_bar')
+    assert isinstance(win.title_bar, DevRefTitleBar)
+    assert win.title_bar.isHidden() is False
+    assert win.title_bar.title_label.text() == 'DevRef'
+
+    # Updating window title updates the custom title bar text automatically
+    win.setWindowTitle('character_sheet.devref* - DevRef')
+    assert win.title_bar.title_label.text() == 'character_sheet.devref* - DevRef'
+
+    # Ctrl+B toggles title bar visibility cleanly without destroying window
+    win.view.on_action_show_titlebar(False)
+    assert win.title_bar.isHidden() is True
+    win.view.on_action_show_titlebar(True)
+    assert win.title_bar.isHidden() is False
+    win.close()

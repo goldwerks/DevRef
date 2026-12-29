@@ -256,6 +256,8 @@ class BeeGraphicsView(MainControlsMixin,
         self.parent.destroy()
         self.parent.create()
         self.parent.show()
+        if hasattr(self.parent, 'title_bar'):
+            self.parent.title_bar.sync_pin_checked(checked)
         if self.transparent_to_mouse and hasattr(self.parent, 'set_windows_click_through'):
             self.parent.set_windows_click_through(True)
 
@@ -329,6 +331,8 @@ class BeeGraphicsView(MainControlsMixin,
             self.parent.showMaximized()
         if hasattr(self.parent, 'update_frameless_border_style'):
             self.parent.update_frameless_border_style()
+        if hasattr(self.parent, 'title_bar'):
+            self.parent.title_bar.btn_max.update()
 
     def apply_appearance_settings(self, use_custom_color=False):
         preset_name = self.settings.valueOrDefault('View/theme_preset')
@@ -441,13 +445,14 @@ class BeeGraphicsView(MainControlsMixin,
 
     def on_action_show_titlebar(self, checked):
         self.settings.setValue('View/show_titlebar', bool(checked))
+        if hasattr(self.parent, 'set_titlebar_visible'):
+            self.parent.set_titlebar_visible(checked)
+            return
         self.parent.setWindowFlag(
             Qt.WindowType.FramelessWindowHint, on=not checked)
         self.parent.destroy()
         self.parent.create()
         self.parent.show()
-        if hasattr(self.parent, 'update_frameless_border_style'):
-            self.parent.update_frameless_border_style()
 
     def on_action_move_window(self):
         if self.welcome_overlay.isHidden():

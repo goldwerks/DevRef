@@ -524,7 +524,7 @@ actions = ActionList([
         text='Show &Title Bar',
         shortcuts=['Ctrl+B'],
         checkable=True,
-        checked=False,
+        checked=True,
         callback='on_action_show_titlebar',
     ),
     Action(

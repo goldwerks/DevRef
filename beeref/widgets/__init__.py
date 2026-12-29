@@ -25,6 +25,7 @@ from beeref.widgets import (  # noqa: F401
     command_palette,
     controls,
     settings,
+    titlebar,
     welcome_overlay,
     color_gamut,
 )

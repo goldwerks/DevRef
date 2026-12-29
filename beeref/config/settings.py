@@ -185,7 +185,7 @@ class BeeSettings(QtCore.QSettings):
             'validate': lambda x: 15 <= x <= 100,
         },
         'View/show_titlebar': {
-            'default': False,
+            'default': True,
             'cast': _cast_bool,
         },
         'Window/right_click_drag_move': {
