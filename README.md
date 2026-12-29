@@ -1,6 +1,8 @@
 # DevRef — Reference Image & Video Board
 
-**DevRef** is an open-source infinite-canvas reference board for artists, animators, and developers — forked from [BeeRef](https://github.com/rbreu/beeref) and supercharged with **native video playback (`.mp4`, `.mov`, `.webm`, `.mkv`, `.gif`)** and **PureRef (`.pur`) board opening & editing**.
+**DevRef** is an open-source infinite-canvas reference board for artists, animators, and developers — forked from [BeeRef](https://github.com/rbreu/beeref) and supercharged with **native video playback (`.mp4`, `.mov`, `.webm`, `.mkv`, `.gif`)**, **PureRef (`.pur`) board opening & editing**, **direct web-browser drag-and-drop**, and **PureRef-matched shortcuts & window controls**.
+
+📦 **[Download Portable `DevRef.exe` for Windows (Latest Release)](https://github.com/goldwerks/DevRef/releases/latest)** &nbsp;|&nbsp; 📋 **[View Full Changelog](CHANGELOG.md)**
 
 ---
 

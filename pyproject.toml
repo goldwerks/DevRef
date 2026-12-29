@@ -33,4 +33,6 @@ beeref = "beeref.__main__:main"
 
 [project.urls]
 Repository = "https://github.com/goldwerks/DevRef"
+Releases = "https://github.com/goldwerks/DevRef/releases"
+Changelog = "https://github.com/goldwerks/DevRef/blob/main/CHANGELOG.md"
 Upstream = "https://github.com/rbreu/beeref"
